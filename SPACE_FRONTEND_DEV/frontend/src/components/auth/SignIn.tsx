@@ -3,6 +3,7 @@ import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, AlertCircle } from 'lucid
 import FormField from './FormField'
 import { inputClass } from '../../lib/ui'
 import { DEMO_SESSION } from '../../data/mockData'
+import { API_BASE_URL } from '../../lib/api'
 import type { Session } from '../../types'
 
 interface SignInProps {
@@ -27,10 +28,51 @@ export default function SignIn({ onAuthenticated, onNavigateSignup, onNavigateFo
     setErrorMessage(null)
 
     try {
-      // This scaffold uses a local demo session rather than a live auth backend.
+      const response = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
+      })
+
+      const data = await response.json().catch(() => ({}))
+      const accessToken = data.access_token || data.token
+      if (!response.ok) {
+        throw new Error(data.detail || data.message || 'Invalid email or password.')
+      }
+
+      if (typeof accessToken !== 'string' || !accessToken) {
+        throw new Error('Sign-in response did not include an authentication token.')
+      }
+
+      localStorage.removeItem('token')
+      localStorage.removeItem('access_token')
+      sessionStorage.removeItem('token')
+      sessionStorage.removeItem('access_token')
+      if (remember) {
+        localStorage.setItem('access_token', accessToken)
+      } else {
+        sessionStorage.setItem('access_token', accessToken)
+      }
+
+      const managerName = data.user?.full_name || data.full_name
+
       onAuthenticated({
         ...DEMO_SESSION,
-        email: email.trim(),
+        token: accessToken,
+        email: data.email || email.trim(),
+        userId: data.id || data.user?.id || DEMO_SESSION.userId,
+        merchantId: data.id || DEMO_SESSION.merchantId,
+        hotelName: managerName ? `${managerName}'s Property` : DEMO_SESSION.hotelName,
+        user: {
+          id: data.user?.id || data.id,
+          email: data.user?.email || data.email || email.trim(),
+          full_name: managerName,
+        },
       }, remember)
     } catch (err: any) {
       console.error('Login error:', err)
