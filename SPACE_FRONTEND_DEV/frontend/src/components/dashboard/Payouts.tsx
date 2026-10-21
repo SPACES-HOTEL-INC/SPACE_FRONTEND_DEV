@@ -4,7 +4,6 @@ import {
   TrendingUp,
   Clock,
   Landmark,
-  ChevronDown,
   ArrowUpRight,
   CheckCircle2,
   Loader2,
@@ -16,6 +15,7 @@ import {
 import { cn } from '../../lib/ui'
 import { PAYOUT_FINANCE, BANK_OPTIONS, PAYOUT_HISTORY, NGN_RATE } from '../../data/mockData'
 import type { PayoutStatus } from '../../types'
+import CustomSelect from '../ui/CustomSelect'
 
 interface PayoutsProps {
   onNotify: (title: string, message: string) => void
@@ -197,25 +197,15 @@ export default function Payouts({ onNotify }: PayoutsProps) {
               <label htmlFor="bank-name" className="mb-1.5 block text-sm font-semibold text-slate-700">
                 Bank Name
               </label>
-              <div className="relative">
-                <select
-                  id="bank-name"
-                  value={bank}
-                  onChange={(e) => setBank(e.target.value)}
-                  className="w-full appearance-none rounded-xl border border-line bg-white px-4 py-3 pr-10 text-[15px] text-ink focus-ring"
-                  data-testid="bank-name-select"
-                >
-                  <option value="" disabled>
-                    Select your bank
-                  </option>
-                  {BANK_OPTIONS.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
-              </div>
+              <CustomSelect
+                id="bank-name"
+                value={bank}
+                onChange={setBank}
+                options={BANK_OPTIONS.map((bankName) => ({ label: bankName, value: bankName }))}
+                placeholder="Select your bank"
+                ariaLabel="Bank name"
+                dataTestId="bank-name-select"
+              />
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

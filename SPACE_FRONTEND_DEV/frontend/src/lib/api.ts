@@ -9,9 +9,9 @@ export function getStoredAuthToken(): string {
   )
 }
 
-// Ensure API base URL points to the Render backend environment
+// Use the deployed Railway service unless a frontend build overrides it.
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'https://backend-nq9s.onrender.com'
+  (import.meta.env.VITE_API_BASE_URL || 'https://backend-production-0623a.up.railway.app').replace(/\/+$/, '')
 
 export async function fetchWithAuth(input: RequestInfo | URL, init?: RequestInit) {
   const token = getStoredAuthToken()

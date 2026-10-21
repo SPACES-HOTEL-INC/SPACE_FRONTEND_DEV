@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
-import { X, UserCheck, Mail, Lock, Building, Eye, EyeOff, ChevronDown } from 'lucide-react'
+import { X, UserCheck, Mail, Lock, Building, Eye, EyeOff } from 'lucide-react'
 import FormField from '../auth/FormField'
 import { inputClass } from '../../lib/ui'
 import type { Branch } from '../../types'
+import CustomSelect from '../ui/CustomSelect'
 
 interface StaffModalProps {
   isOpen: boolean
@@ -65,6 +66,7 @@ export default function StaffModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     const targetBranchId = selectedBranch || branches[0]?.id || ''
+    if (!targetBranchId) return
 
     onCreateStaff({
       name,
@@ -100,23 +102,18 @@ export default function StaffModal({
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {/* Assigned Property Branch Select Field */}
           <FormField label="Assigned Property Branch" htmlFor="branch">
-            <div className="relative flex items-center w-full">
-              <Building className="pointer-events-none absolute left-3.5 z-10 h-5 w-5 text-slate-400" />
-              <select
+            <CustomSelect
                 id="branch"
+                ariaLabel="Assigned property branch"
                 value={selectedBranch}
-                onChange={(e) => setSelectedBranch(e.target.value)}
-                className={`${inputClass} pl-11 pr-10 appearance-none w-full truncate cursor-pointer bg-white text-slate-800`}
+                onChange={setSelectedBranch}
+                icon={<Building className="h-4 w-4" />}
+                options={branches.map((branch) => ({
+                  label: `${branch.name} (${branch.propertyType})`,
+                  value: branch.id,
+                }))}
                 required
-              >
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} ({b.propertyType})
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3.5 z-10 h-4 w-4 text-slate-400" />
-            </div>
+            />
           </FormField>
 
           {/* Full Name */}

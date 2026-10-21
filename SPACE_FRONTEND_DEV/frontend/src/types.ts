@@ -4,7 +4,7 @@ export type Page = 'login' | 'signup' | 'forgot-password' | 'reset-password' | '
 export type UserRole = 'CEO' | 'RECEPTIONIST'
 
 // Available property categories
-export type PropertyTypeCategory = 'Hotel' | 'Shortlet Apartment' | 'Resort' | 'Villa' | 'hotel' | 'villa' | 'shortlet' | 'apartment' | string
+export type PropertyTypeCategory = 'Hotel' | 'Shortlet' | 'Apartment' | 'Resort' | 'Villa' | 'hotel' | 'villa' | 'shortlet' | 'apartment' | string
 
 export type BookingStatus = 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled' | 'Pending' | 'Confirmed' | 'Checked-In' | 'Completed' | 'Cancelled'
 export type PayoutStatus = 'Processing' | 'Completed' | 'Failed' | 'Pending'

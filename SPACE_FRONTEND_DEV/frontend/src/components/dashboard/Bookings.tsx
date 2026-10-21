@@ -5,6 +5,7 @@ import { BOOKING_STATUSES } from '../../data/mockData'
 import type { Booking, BookingStatus } from '../../types'
 import { fetchHostBookings } from '../../lib/api'
 import { mapHostBookingToBooking } from '../../lib/transforms'
+import CustomSelect from '../ui/CustomSelect'
 import BookingTimeline from './BookingTimeline'
 
 interface BookingsProps {
@@ -128,21 +129,19 @@ export default function Bookings({ onNotify }: BookingsProps) {
             <label htmlFor="status-filter" className="sr-only">
               Filter by booking status
             </label>
-            <select
+            <CustomSelect
               id="status-filter"
-              aria-label="Filter by booking status"
+              ariaLabel="Filter by booking status"
+              dataTestId="bookings-status-filter"
+              placeholder="All statuses"
               value={status}
-              onChange={(e) => setStatus(e.target.value as 'All' | BookingStatus)}
-              className="w-full appearance-none rounded-xl border border-line bg-white py-2.5 pl-4 pr-10 text-sm font-medium text-ink focus-ring sm:w-48"
-              data-testid="bookings-status-filter"
-            >
-              <option value="All">All statuses</option>
-              {BOOKING_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+              onChange={(nextStatus) => setStatus(nextStatus as 'All' | BookingStatus)}
+              options={[
+                { label: 'All statuses', value: 'All' },
+                ...BOOKING_STATUSES.map((bookingStatus) => ({ label: bookingStatus, value: bookingStatus })),
+              ]}
+              className="sm:w-48"
+            />
             <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
           </div>
         </div>

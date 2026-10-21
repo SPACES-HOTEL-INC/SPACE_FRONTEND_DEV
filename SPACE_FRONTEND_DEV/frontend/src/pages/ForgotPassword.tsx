@@ -2,9 +2,8 @@ import { ArrowLeft, Mail, Send, CheckCircle2 } from 'lucide-react'
 import AuthLayout from '../components/auth/AuthLayout'
 import FormField from '../components/auth/FormField'
 import { inputClass } from '../lib/ui'
+import { API_BASE_URL } from '../lib/api'
 import { useState } from 'react'
-
-const API_FORGOT_PASSWORD_URL = 'https://backend-nq9s.onrender.com/api/v1/auth/forgot-password'
 
 interface ForgotPasswordProps {
   onNavigateLogin: () => void
@@ -22,7 +21,7 @@ export default function ForgotPassword({ onNavigateLogin, onNavigateResetPasswor
     setLoading(true)
 
     try {
-      const response = await fetch(API_FORGOT_PASSWORD_URL, {
+      const response = await fetch(`${API_BASE_URL}/api/v1/auth/forgot-password`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

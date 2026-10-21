@@ -16,6 +16,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { fetchWithAuth } from '../../lib/api'
+import CustomSelect from '../ui/CustomSelect'
 
 interface SettingsViewProps {
   initialFullName?: string
@@ -647,16 +648,18 @@ export default function SettingsView({ initialFullName = '', onProfileNameSaved 
               </div>
 
               <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-slate-600">Cancellation Policy</label>
-                <select
+                <label htmlFor="cancellation-policy" className="mb-1 block text-xs font-medium text-slate-600">Cancellation Policy</label>
+                <CustomSelect
+                  id="cancellation-policy"
                   value={cancellationPolicy}
-                  onChange={(e) => setCancellationPolicy(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
-                >
-                  <option value="flexible">Flexible (Full refund up to 24 hours before check-in)</option>
-                  <option value="moderate">Moderate (Full refund up to 5 days before check-in)</option>
-                  <option value="strict">Strict (50% refund up to 7 days before check-in)</option>
-                </select>
+                  onChange={setCancellationPolicy}
+                  ariaLabel="Cancellation policy"
+                  options={[
+                    { label: 'Flexible', description: 'Full refund up to 24 hours before check-in', value: 'flexible' },
+                    { label: 'Moderate', description: 'Full refund up to 5 days before check-in', value: 'moderate' },
+                    { label: 'Strict', description: '50% refund up to 7 days before check-in', value: 'strict' },
+                  ]}
+                />
               </div>
             </div>
           </div>
@@ -708,12 +711,11 @@ export default function SettingsView({ initialFullName = '', onProfileNameSaved 
               </div>
             ) : properties.length > 0 ? (
               <>
-                <select
+                <CustomSelect
                   id="property-to-delete"
                   value={selectedPropertyId}
-                  disabled={isDeletingProperty || confirmPropertyDeletion}
-                  onChange={(event) => {
-                    setSelectedPropertyId(event.target.value)
+                  onChange={(propertyId) => {
+                    setSelectedPropertyId(propertyId)
                     setConfirmPropertyDeletion(false)
                     setConfirmRoomDeletion(false)
                     setPropertyManagementError(null)
@@ -721,14 +723,13 @@ export default function SettingsView({ initialFullName = '', onProfileNameSaved 
                     setRoomManagementError(null)
                     setRoomManagementSuccess(null)
                   }}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600 disabled:bg-slate-50"
-                >
-                  {properties.map((property) => (
-                    <option key={property.id} value={property.id}>
-                      {property.name} ({property.propertyType})
-                    </option>
-                  ))}
-                </select>
+                  options={properties.map((property) => ({
+                    label: `${property.name} (${property.propertyType})`,
+                    value: property.id,
+                  }))}
+                  ariaLabel="Property branch to delete"
+                  disabled={isDeletingProperty || confirmPropertyDeletion}
+                />
 
                 {!confirmPropertyDeletion ? (
                   <button
@@ -813,22 +814,19 @@ export default function SettingsView({ initialFullName = '', onProfileNameSaved 
                 <label htmlFor="room-to-delete" className="mb-2 mt-4 block text-sm font-semibold text-ink">
                   Room type
                 </label>
-                <select
+                <CustomSelect
                   id="room-to-delete"
+                  ariaLabel="Room type to delete"
                   value={selectedRoomId}
                   disabled={isDeletingRoom || confirmRoomDeletion}
-                  onChange={(event) => {
-                    setSelectedRoomId(event.target.value)
+                  onChange={(roomId) => {
+                    setSelectedRoomId(roomId)
                     setConfirmRoomDeletion(false)
                     setRoomManagementError(null)
                     setRoomManagementSuccess(null)
                   }}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600 disabled:bg-slate-50"
-                >
-                  {rooms.map((room) => (
-                    <option key={room.id} value={room.id}>{room.name}</option>
-                  ))}
-                </select>
+                  options={rooms.map((room) => ({ label: room.name, value: room.id }))}
+                />
 
                 {!confirmRoomDeletion ? (
                   <button

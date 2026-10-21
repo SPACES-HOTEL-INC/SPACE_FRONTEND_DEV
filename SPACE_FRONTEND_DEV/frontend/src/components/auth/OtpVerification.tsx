@@ -7,8 +7,7 @@ interface OtpVerificationProps {
   onAuthenticated: (session: Session) => void
   onNavigateLogin: () => void
 }
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://backend-nq9s.onrender.com'
+import { API_BASE_URL } from '../../lib/api'
 
 export default function OtpVerification({
   email,

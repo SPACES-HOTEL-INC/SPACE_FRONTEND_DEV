@@ -11,6 +11,7 @@ import SettingsView from '../components/dashboard/SettingsView'
 import SupportView from '../components/dashboard/SupportView'
 import StaffModal from '../components/dashboard/StaffModal'
 import type { Session, Branch, StaffAccount } from '../types'
+import { API_BASE_URL } from '../lib/api'
 
 interface DashboardProps {
   session: Session
@@ -35,8 +36,6 @@ interface UserProfile {
   full_name?: string
   email?: string
 }
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://backend-nq9s.onrender.com'
 
 // Helper to extract active tab from URL query params (e.g., ?tab=payouts)
 const getTabFromUrl = (): string => {

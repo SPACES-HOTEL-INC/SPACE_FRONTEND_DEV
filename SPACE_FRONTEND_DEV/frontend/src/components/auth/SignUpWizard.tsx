@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import FormField from './FormField'
 import { inputClass } from '../../lib/ui'
+import { API_BASE_URL } from '../../lib/api'
 import type { RegistrationData, Session } from '../../types'
 
 interface SignUpWizardProps {
@@ -33,8 +34,6 @@ const INITIAL_DATA: RegistrationData & { email?: string; confirmPassword?: strin
   taxId: '',
   documentName: '',
 }
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://backend-nq9s.onrender.com'
 
 export default function SignUpWizard({
   onNavigateLogin,

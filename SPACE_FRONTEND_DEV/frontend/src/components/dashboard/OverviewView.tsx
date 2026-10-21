@@ -3,7 +3,7 @@ import { Branch } from '../../types'
 import { Home, Calendar, DollarSign, Activity, Loader2, AlertCircle } from 'lucide-react'
 
 // Adjust this to match your sign-in base URL
-const API_BASE_URL = 'https://backend-nq9s.onrender.com/api/v1'
+import { API_BASE_URL } from '../../lib/api'
 
 // Types based on the OpenAPI schema
 interface Property {
@@ -57,7 +57,7 @@ export default function Overview({ branches }: Props) {
         }
 
         // Only fetch bookings here; properties are supplied via `branches` prop
-        const bookingsRes = await fetch(`${API_BASE_URL}/bookings/host-bookings`, { headers })
+        const bookingsRes = await fetch(`${API_BASE_URL}/api/v1/bookings/host-bookings`, { headers })
 
         if (!bookingsRes.ok) {
           throw new Error('Failed to fetch bookings for dashboard. Please check your connection.')

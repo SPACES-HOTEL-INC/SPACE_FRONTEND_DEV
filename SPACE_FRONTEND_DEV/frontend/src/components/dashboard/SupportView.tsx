@@ -96,7 +96,7 @@ export default function SupportView() {
       <div>
         <h1 className="text-2xl font-bold text-ink">Support & Help Center</h1>
         <p className="text-sm text-slate-500">
-          Get assistance with your Spaces HM platform and property operations.
+          Get assistance with your Spaceaeon Hm platform and property operations.
         </p>
       </div>
 

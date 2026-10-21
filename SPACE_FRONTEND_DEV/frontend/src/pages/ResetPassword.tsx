@@ -3,8 +3,7 @@ import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound } from 'lucide-react'
 import AuthLayout from '../components/auth/AuthLayout'
 import FormField from '../components/auth/FormField'
 import { inputClass } from '../lib/ui'
-
-const API_RESET_PASSWORD_URL = 'https://backend-nq9s.onrender.com/api/v1/auth/reset-password'
+import { API_BASE_URL } from '../lib/api'
 
 interface ResetPasswordProps {
   token?: string
@@ -45,7 +44,7 @@ export default function ResetPassword({ token = '', onNavigateLogin }: ResetPass
     setLoading(true)
 
     try {
-      const response = await fetch(API_RESET_PASSWORD_URL, {
+      const response = await fetch(`${API_BASE_URL}/api/v1/auth/reset-password`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

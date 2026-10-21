@@ -6,9 +6,7 @@ import RoomImageCarousel from './RoomImageCarousel'
 import FacilitiesModal from './FacilitiesModal'
 import PropertyFormModal from './PropertyFormModal'
 import CustomSelect from '../ui/CustomSelect'
-import { fetchWithAuth } from '../../lib/api'
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://backend-nq9s.onrender.com'
+import { API_BASE_URL, fetchWithAuth } from '../../lib/api'
 
 interface Property {
   id: string
@@ -167,6 +165,7 @@ export default function ManageRooms({ onNotify }: ManageRoomsProps) {
                 options={propertyOptions}
                 value={activePropertyId}
                 onChange={(val) => setActivePropertyId(val)}
+                ariaLabel="Select property branch"
                 className="w-64"
               />
             ) : (

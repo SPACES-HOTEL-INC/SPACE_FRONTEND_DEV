@@ -1,8 +1,9 @@
 import { useEffect, useState, useRef } from 'react'
-import { X, UploadCloud, Check, Plus, Loader2, Building2 } from 'lucide-react'
+import { X, UploadCloud, Check, Plus, Loader2, Building2, Waves, BedDouble, CalendarCheck, MapPin } from 'lucide-react'
 import { cn, labelClass, inputClass } from '../../lib/ui'
-import { fetchWithAuth } from '../../lib/api'
+import { API_BASE_URL, fetchWithAuth } from '../../lib/api'
 import { AMENITY_CATEGORIES } from '../../data/mockData'
+import CustomSelect, { type SelectOption } from '../ui/CustomSelect'
 
 interface EditingProperty {
   id: string
@@ -35,15 +36,14 @@ interface PropertyFormModalProps {
 const MIN_IMAGES = 2
 const MAX_IMAGES = 5
 
-const PROPERTY_TYPES = [
-  { label: 'Hotel', value: 'Hotel' },
-  { label: 'Resort', value: 'Resort' },
-  { label: 'Apartment / Shortlet', value: 'Apartment' },
-  { label: 'Event Spaces', value: 'Event Spaces' },
-  { label: 'Villa', value: 'Villa' },
+const PROPERTY_TYPES: SelectOption<string>[] = [
+  { label: 'Hotel', value: 'Hotel', icon: <Building2 className="h-4 w-4" />, group: 'Hotels & Resorts' },
+  { label: 'Resort', value: 'Resort', icon: <Waves className="h-4 w-4" />, group: 'Hotels & Resorts' },
+  { label: 'Shortlet', value: 'Shortlet', icon: <BedDouble className="h-4 w-4" />, group: 'Shortlets & Apartments' },
+  { label: 'Apartment', value: 'Apartment', icon: <Building2 className="h-4 w-4" />, group: 'Shortlets & Apartments' },
+  { label: 'Event Spaces', value: 'Event Spaces', icon: <CalendarCheck className="h-4 w-4" />, group: 'Venues' },
+  { label: 'Villa', value: 'Villa', icon: <MapPin className="h-4 w-4" />, group: 'Venues' },
 ]
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://backend-nq9s.onrender.com'
 
 export default function PropertyFormModal({ open, editingProperty, onClose, onSave }: PropertyFormModalProps) {
   const isEditing = Boolean(editingProperty)
@@ -271,20 +271,16 @@ useEffect(() => {
             </div>
             <div>
               <label htmlFor="prop-type" className={labelClass}>
-                Type
+                Property Type
               </label>
-              <select
+              <CustomSelect
                 id="prop-type"
                 value={propertyType}
-                onChange={(e) => setPropertyType(e.target.value)}
-                className={`${inputClass} bg-white cursor-pointer`}
-              >
-                {PROPERTY_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setPropertyType}
+                options={PROPERTY_TYPES}
+                ariaLabel="Property type"
+                variant="compact"
+              />
             </div>
           </div>
 

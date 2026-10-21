@@ -1,12 +1,10 @@
 import { useEffect, useState, useRef } from 'react'
 import { X, UploadCloud, Check, Plus, Loader2, Building2 } from 'lucide-react'
 import { cn, labelClass } from '../../lib/ui'
-import { fetchWithAuth } from '../../lib/api'
+import { API_BASE_URL, fetchWithAuth } from '../../lib/api'
 import { AMENITY_CATEGORIES, CURRENCIES, CAPACITY_OPTIONS } from '../../data/mockData'
 import type { RoomType } from '../../types'
 import CustomSelect from '../ui/CustomSelect'
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://backend-nq9s.onrender.com'
 
 interface PropertyOption {
   id: string
@@ -224,17 +222,19 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
           {/* Property Selection Dropdown */}
           {!propertyId && (
             <div>
-              <label className={labelClass}>Target Property</label>
+              <label htmlFor="target-property" className={labelClass}>Target Property</label>
               {isLoadingProperties ? (
                 <div className="flex h-11 items-center gap-2 rounded-xl border border-line bg-slate-50 px-3 text-xs text-slate-500">
                   <Loader2 className="h-4 w-4 animate-spin text-brand-600" /> Loading your properties...
                 </div>
               ) : hostProperties.length > 0 ? (
                 <CustomSelect
+                  id="target-property"
                   options={propertyOptions}
                   value={selectedPropertyId}
                   onChange={(val) => setSelectedPropertyId(val)}
-                  className="h-11 w-full rounded-xl border border-line bg-white"
+                  ariaLabel="Target property"
+                  className="h-11 w-full"
                 />
               ) : (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700">
@@ -277,9 +277,11 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
               <div className="relative z-20 flex h-14 w-full items-center rounded-2xl border border-line bg-white focus-within:border-brand-600 focus-within:ring-1 focus-within:ring-brand-600">
                 <div className="relative h-full w-28 shrink-0 border-r border-line">
                   <CustomSelect
+                    id="pricing-currency"
                     options={currencyOptions}
                     value={currency}
                     onChange={(val) => setCurrency(val)}
+                    ariaLabel="Pricing currency"
                     className="h-full [&>button]:h-full [&>button]:rounded-l-2xl [&>button]:rounded-r-none [&>button]:border-none [&>button]:bg-transparent"
                   />
                 </div>

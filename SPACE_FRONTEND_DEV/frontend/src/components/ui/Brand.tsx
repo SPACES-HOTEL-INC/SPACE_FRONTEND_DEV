@@ -6,7 +6,7 @@ interface BrandProps {
 }
 
 /**
- * The Spaces Hm wordmark + custom SVG icon mark.
+ * The Spaceaeon Hm wordmark + custom SVG icon mark.
  * `light` for dark backgrounds (auth panel), `dark` for off-white surfaces (dashboard sidebar).
  */
 export default function Brand({ variant = 'dark', className }: BrandProps) {
@@ -57,7 +57,7 @@ export default function Brand({ variant = 'dark', className }: BrandProps) {
           light ? 'text-white' : 'text-ink'
         )}
       >
-        Spaces<span className="text-brand-500"> Hm</span>
+        Spaceaeon<span className="text-brand-500"> Hm</span>
       </span>
     </div>
   )
