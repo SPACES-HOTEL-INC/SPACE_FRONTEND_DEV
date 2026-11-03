@@ -204,7 +204,11 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
 
         <main className="mx-auto h-full w-full flex-1 overflow-y-auto overscroll-contain px-4 py-6 pb-28 sm:px-6 lg:px-8 lg:py-8 lg:pb-16">
           {activeNav === 'overview' && (
-            <OverviewView session={updatedSession} branches={branches} onNotify={notify} />
+            <OverviewView
+              branches={branches}
+              sessionToken={session.token}
+              onSessionInvalid={onSignOut}
+            />
           )}
           {(activeNav === 'rooms' || activeNav === 'property-type' || activeNav === 'manage-rooms') && (
             <ManageRooms onNotify={notify} />

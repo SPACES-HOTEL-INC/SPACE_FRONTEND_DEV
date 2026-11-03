@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
-import { Branch } from '../../types'
+import type { Branch } from '../../types'
 import { Home, Calendar, DollarSign, Activity, Loader2, AlertCircle } from 'lucide-react'
 
 // Adjust this to match your sign-in base URL
-import { API_BASE_URL } from '../../lib/api'
+import { API_BASE_URL, getStoredAuthToken } from '../../lib/api'
 
 // Types based on the OpenAPI schema
 interface Property {
@@ -29,9 +29,11 @@ interface OverviewData {
 
 interface Props {
   branches?: Branch[]
+  sessionToken?: string
+  onSessionInvalid: () => void
 }
 
-export default function Overview({ branches }: Props) {
+export default function Overview({ branches, sessionToken, onSessionInvalid }: Props) {
   const [data, setData] = useState<OverviewData>({
     totalRevenue: 0,
     totalProperties: 0,
@@ -55,27 +57,34 @@ export default function Overview({ branches }: Props) {
       })
 
       try {
-        // Retrieve token from where the SignIn component saved it
-        const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
-        
+        const token = (sessionToken || getStoredAuthToken()).replace(/^["']|["']$/g, '').trim()
         if (!token) {
-          throw new Error('Authentication token not found. Please sign in again.')
+          onSessionInvalid()
+          return
         }
 
         const headers = {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         }
+        headers['Authorization'] = `Bearer ${token.replace(/^Bearer\s+/i, '')}`
 
         // Only fetch bookings here; properties are supplied via `branches` prop
         const bookingsRes = await fetch(`${API_BASE_URL}/api/v1/bookings/host-bookings`, { headers })
 
+        if (bookingsRes.status === 401) {
+          onSessionInvalid()
+          return
+        }
+
+        if (bookingsRes.status === 403) {
+          console.warn('Bookings request forbidden. Check the authenticated account role and permissions.')
+          return
+        }
+
         if (!bookingsRes.ok && bookingsRes.status !== 404) {
           if (bookingsRes.status >= 500) {
             throw new Error('Failed to fetch bookings for dashboard. Please check your connection.')
-          }
-          if (bookingsRes.status === 401 || bookingsRes.status === 403) {
-            throw new Error('Your session does not have permission to load bookings. Please sign in again.')
           }
           throw new Error(`Unable to load bookings (HTTP ${bookingsRes.status}).`)
         }
@@ -144,7 +153,7 @@ export default function Overview({ branches }: Props) {
     return () => {
       isMounted = false
     }
-  }, [branches])
+  }, [branches, sessionToken, onSessionInvalid])
 
   return (
     <div className="space-y-6 animate-rise">
