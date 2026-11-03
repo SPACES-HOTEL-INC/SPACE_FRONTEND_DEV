@@ -9,9 +9,11 @@ export function getStoredAuthToken(): string {
   )
 }
 
-// Use the deployed Railway service unless a frontend build overrides it.
-export const API_BASE_URL =
-  (import.meta.env.VITE_API_BASE_URL || 'https://backend-production-0623a.up.railway.app').replace(/\/+$/, '')
+// Production requests use the Vercel same-origin rewrite; development calls Railway directly.
+export const API_BASE_URL = (import.meta.env.PROD
+  ? ''
+  : import.meta.env.VITE_API_BASE_URL || 'https://backend-production-0623a.up.railway.app'
+).replace(/\/+$/, '')
 
 export async function fetchWithAuth(input: RequestInfo | URL, init?: RequestInit) {
   const token = getStoredAuthToken()
@@ -61,6 +63,38 @@ export async function fetchWithAuth(input: RequestInfo | URL, init?: RequestInit
   }
 
   return response.text()
+}
+
+export interface CreateReceptionistPayload {
+  email: string
+  role: 'consumer'
+  password: string
+  full_name: string
+  phone_number: string
+}
+
+export interface ReceptionistAccount {
+  id: string
+  email: string
+  hotel_id: string
+  role: string
+  is_active: boolean
+  full_name: string
+  phone_number: string
+  is_verified: boolean
+  roles: string[]
+}
+
+export async function createReceptionist(
+  payload: CreateReceptionistPayload,
+): Promise<ReceptionistAccount> {
+  return fetchWithAuth('/api/v1/users/receptionists', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  })
 }
 
 // Define support types matching API Swagger spec

@@ -25,7 +25,8 @@ export interface StaffAccount {
   name: string
   email: string
   role: UserRole
-  branchId: string // Tied strictly to a specific branch
+  hotelId: string
+  phoneNumber: string
   createdAt: string
 }
 

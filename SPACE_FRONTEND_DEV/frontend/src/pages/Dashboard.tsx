@@ -11,7 +11,7 @@ import SettingsView from '../components/dashboard/SettingsView'
 import SupportView from '../components/dashboard/SupportView'
 import StaffModal from '../components/dashboard/StaffModal'
 import type { Session, Branch, StaffAccount } from '../types'
-import { API_BASE_URL } from '../lib/api'
+import { API_BASE_URL, createReceptionist } from '../lib/api'
 
 interface DashboardProps {
   session: Session
@@ -151,19 +151,26 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
     user: userProfile || session?.user,
   }
 
-  const handleCreateStaff = (staffData: {
+  const handleCreateStaff = async (staffData: {
     name: string
     email: string
     pass: string
-    branchId: string
+    phoneNumber: string
   }) => {
-    const selectedBranch = branches.find((b) => b.id === staffData.branchId)
-    const newStaff: StaffAccount = {
-      id: `staff-${Date.now()}`,
-      name: staffData.name,
+    const receptionist = await createReceptionist({
       email: staffData.email,
+      role: 'consumer',
+      password: staffData.pass,
+      full_name: staffData.name,
+      phone_number: staffData.phoneNumber,
+    })
+    const newStaff: StaffAccount = {
+      id: receptionist.id,
+      name: receptionist.full_name,
+      email: receptionist.email,
       role: 'RECEPTIONIST',
-      branchId: staffData.branchId,
+      hotelId: receptionist.hotel_id,
+      phoneNumber: receptionist.phone_number,
       createdAt: new Date().toISOString(),
     }
     setStaffAccounts((prev) => [...prev, newStaff])
@@ -171,7 +178,7 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
     handleNavSelect('receptionists')
     notify(
       'Account Created',
-      `Receptionist profile created for ${staffData.name} at ${selectedBranch?.name || 'assigned branch'}.`,
+      `Receptionist account created for ${receptionist.full_name}.`,
     )
   }
 
@@ -225,7 +232,6 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
       <StaffModal
         isOpen={isStaffModalOpen}
         onClose={() => setIsStaffModalOpen(false)}
-        branches={branches}
         onCreateStaff={handleCreateStaff}
       />
 

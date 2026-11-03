@@ -1,35 +1,31 @@
 import { useState, useEffect } from 'react'
-import { X, UserCheck, Mail, Lock, Building, Eye, EyeOff } from 'lucide-react'
+import { X, UserCheck, Mail, Lock, Phone, Eye, EyeOff, Loader2 } from 'lucide-react'
 import FormField from '../auth/FormField'
 import { inputClass } from '../../lib/ui'
-import type { Branch } from '../../types'
-import CustomSelect from '../ui/CustomSelect'
 
 interface StaffModalProps {
   isOpen: boolean
   onClose: () => void
-  branches: Branch[]
-  onCreateStaff: (staffData: { name: string; email: string; pass: string; branchId: string }) => void
+  onCreateStaff: (staffData: {
+    name: string
+    email: string
+    pass: string
+    phoneNumber: string
+  }) => Promise<void>
 }
 
 export default function StaffModal({
   isOpen,
   onClose,
-  branches = [],
   onCreateStaff,
 }: StaffModalProps) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [selectedBranch, setSelectedBranch] = useState(branches[0]?.id || '')
+  const [phoneNumber, setPhoneNumber] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-
-  // Keep selectedBranch in sync when async branches load or change
-  useEffect(() => {
-    if (branches.length > 0 && (!selectedBranch || !branches.some((b) => b.id === selectedBranch))) {
-      setSelectedBranch(branches[0].id)
-    }
-  }, [branches, selectedBranch])
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
 
   // Prevent background scrolling while modal is open
   useEffect(() => {
@@ -49,7 +45,9 @@ export default function StaffModal({
       setName('')
       setEmail('')
       setPassword('')
+      setPhoneNumber('')
       setShowPassword(false)
+      setSubmitError('')
     }
   }, [isOpen])
 
@@ -59,27 +57,29 @@ export default function StaffModal({
     setName('')
     setEmail('')
     setPassword('')
+    setPhoneNumber('')
     setShowPassword(false)
+    setSubmitError('')
     onClose()
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const targetBranchId = selectedBranch || branches[0]?.id || ''
-    if (!targetBranchId) return
-
-    onCreateStaff({
-      name,
-      email,
-      pass: password,
-      branchId: targetBranchId,
-    })
-
-    setName('')
-    setEmail('')
-    setPassword('')
-    setShowPassword(false)
-    onClose()
+    setIsSubmitting(true)
+    setSubmitError('')
+    try {
+      await onCreateStaff({
+        name,
+        email,
+        pass: password,
+        phoneNumber,
+      })
+      handleClose()
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : 'Unable to create receptionist account.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -100,21 +100,9 @@ export default function StaffModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          {/* Assigned Property Branch Select Field */}
-          <FormField label="Assigned Property Branch" htmlFor="branch">
-            <CustomSelect
-                id="branch"
-                ariaLabel="Assigned property branch"
-                value={selectedBranch}
-                onChange={setSelectedBranch}
-                icon={<Building className="h-4 w-4" />}
-                options={branches.map((branch) => ({
-                  label: `${branch.name} (${branch.propertyType})`,
-                  value: branch.id,
-                }))}
-                required
-            />
-          </FormField>
+          <p className="rounded-xl bg-brand-50 px-3 py-2.5 text-sm text-brand-700">
+            This account will be linked to your hotel and can access its properties.
+          </p>
 
           {/* Full Name */}
           <FormField label="Receptionist Full Name" htmlFor="staffName">
@@ -127,6 +115,21 @@ export default function StaffModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Mary Johnson"
+                className={`${inputClass} pl-11 w-full`}
+              />
+            </div>
+          </FormField>
+
+          <FormField label="Phone Number" htmlFor="staffPhone">
+            <div className="relative flex items-center w-full">
+              <Phone className="pointer-events-none absolute left-3.5 z-10 h-5 w-5 text-slate-400" />
+              <input
+                id="staffPhone"
+                type="tel"
+                required
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value)}
+                placeholder="e.g. +1 555 0100"
                 className={`${inputClass} pl-11 w-full`}
               />
             </div>
@@ -172,13 +175,21 @@ export default function StaffModal({
             </div>
           </FormField>
 
+          {submitError && (
+            <p className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-700" role="alert">
+              {submitError}
+            </p>
+          )}
+
           {/* Submit Button */}
           <div className="pt-3">
             <button
               type="submit"
-              className="w-full rounded-xl bg-brand-600 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 transition-all active:scale-[0.99]"
+              disabled={isSubmitting}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-brand-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
             >
-              Create Account &amp; Assign Credentials
+              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {isSubmitting ? 'Creating account...' : 'Create receptionist account'}
             </button>
           </div>
         </form>

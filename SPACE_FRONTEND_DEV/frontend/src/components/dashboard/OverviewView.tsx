@@ -32,7 +32,12 @@ interface Props {
 }
 
 export default function Overview({ branches }: Props) {
-  const [data, setData] = useState<OverviewData | null>(null)
+  const [data, setData] = useState<OverviewData>({
+    totalRevenue: 0,
+    totalProperties: 0,
+    activeBookings: 0,
+    recentBookings: [],
+  })
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
@@ -42,6 +47,12 @@ export default function Overview({ branches }: Props) {
     const fetchOverviewData = async () => {
       setLoading(true)
       setErrorMessage(null)
+      setData({
+        totalRevenue: 0,
+        totalProperties: branches?.length || 0,
+        activeBookings: 0,
+        recentBookings: [],
+      })
 
       try {
         // Retrieve token from where the SignIn component saved it
@@ -59,11 +70,32 @@ export default function Overview({ branches }: Props) {
         // Only fetch bookings here; properties are supplied via `branches` prop
         const bookingsRes = await fetch(`${API_BASE_URL}/api/v1/bookings/host-bookings`, { headers })
 
-        if (!bookingsRes.ok) {
-          throw new Error('Failed to fetch bookings for dashboard. Please check your connection.')
+        if (!bookingsRes.ok && bookingsRes.status !== 404) {
+          if (bookingsRes.status >= 500) {
+            throw new Error('Failed to fetch bookings for dashboard. Please check your connection.')
+          }
+          if (bookingsRes.status === 401 || bookingsRes.status === 403) {
+            throw new Error('Your session does not have permission to load bookings. Please sign in again.')
+          }
+          throw new Error(`Unable to load bookings (HTTP ${bookingsRes.status}).`)
         }
 
-        const bookings: Booking[] = await bookingsRes.json()
+        let bookings: Booking[] = []
+        if (bookingsRes.ok) {
+          const responseText = await bookingsRes.text()
+          const responseData: unknown = responseText.trim() ? JSON.parse(responseText) : null
+          if (Array.isArray(responseData)) {
+            bookings = responseData
+          } else if (responseData && typeof responseData === 'object') {
+            const payload = responseData as {
+              results?: unknown
+              data?: unknown
+              bookings?: unknown
+            }
+            const records = [payload.results, payload.data, payload.bookings].find(Array.isArray)
+            if (records) bookings = records
+          }
+        }
 
         // Calculate Overview Metrics
         const totalProperties = (branches && Array.isArray(branches)) ? branches.length : 0
@@ -94,7 +126,11 @@ export default function Overview({ branches }: Props) {
       } catch (err: any) {
         console.error('Overview fetch error:', err)
         if (isMounted) {
-          setErrorMessage(err.message || 'Unable to load overview data.')
+          setErrorMessage(
+            err instanceof TypeError
+              ? 'Failed to fetch bookings for dashboard. Please check your connection.'
+              : err.message || 'Unable to load overview data.',
+          )
         }
       } finally {
         if (isMounted) {
@@ -108,31 +144,27 @@ export default function Overview({ branches }: Props) {
     return () => {
       isMounted = false
     }
-  }, [])
-
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
-      </div>
-    )
-  }
-
-  if (errorMessage) {
-    return (
-      <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-        <AlertCircle className="h-5 w-5 flex-shrink-0 text-red-500" />
-        <p>{errorMessage}</p>
-      </div>
-    )
-  }
+  }, [branches])
 
   return (
     <div className="space-y-6 animate-rise">
       <header>
         <h2 className="text-2xl font-bold tracking-tight text-ink">Dashboard Overview</h2>
         <p className="text-sm text-slate-500">Here is what is happening with your properties today.</p>
+        {loading && (
+          <p className="mt-2 flex items-center gap-2 text-sm text-slate-500" role="status">
+            <Loader2 className="h-4 w-4 animate-spin text-brand-600" />
+            Loading overview data...
+          </p>
+        )}
       </header>
+
+      {errorMessage && (
+        <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
+          <AlertCircle className="h-5 w-5 flex-shrink-0 text-red-500" />
+          <p>{errorMessage}</p>
+        </div>
+      )}
 
       {/* Metrics Grid */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

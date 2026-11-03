@@ -1,13 +1,5 @@
-import { Users, Plus, Mail, ShieldCheck, MapPin, Sparkles } from 'lucide-react'
-
-interface StaffAccount {
-  id: string
-  name: string
-  email: string
-  role: 'CEO' | 'RECEPTIONIST'
-  branchId: string
-  createdAt: string
-}
+import { Users, Plus, Mail, ShieldCheck, Sparkles } from 'lucide-react'
+import type { StaffAccount } from '../../types'
 
 interface ReceptionistsProps {
   staffAccounts: StaffAccount[]
@@ -87,13 +79,10 @@ export default function Receptionists({ staffAccounts, onOpenStaffModal }: Recep
 
               <div className="mt-5 space-y-3 border-t border-slate-100 pt-4 text-sm text-slate-600">
                 <div className="flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-slate-400" />
-                  Assigned branch: {staff.branchId || 'Unassigned'}
-                </div>
-                <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-slate-400" />
-                  Role: {staff.role}
+                  Hotel access: all hotel properties
                 </div>
+                <div className="text-xs text-slate-400">Role: {staff.role}</div>
               </div>
             </article>
           ))
