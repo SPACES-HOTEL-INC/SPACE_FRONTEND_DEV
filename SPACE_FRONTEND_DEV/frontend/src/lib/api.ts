@@ -15,6 +15,13 @@ export const API_BASE_URL = (import.meta.env.PROD
   : import.meta.env.VITE_API_BASE_URL || 'https://backend-production-0623a.up.railway.app'
 ).replace(/\/+$/, '')
 
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
 export async function fetchWithAuth(input: RequestInfo | URL, init?: RequestInit) {
   const token = getStoredAuthToken()
   const headers = new Headers(init?.headers as HeadersInit || {})
@@ -37,10 +44,10 @@ export async function fetchWithAuth(input: RequestInfo | URL, init?: RequestInit
     }
 
     if (response.status === 401) {
-      throw new Error(body.detail || 'Unauthorized. Please sign in again.')
+      throw new ApiError(body.detail || 'Unauthorized. Please sign in again.', response.status)
     }
     if (response.status === 403) {
-      throw new Error(body.detail || 'Forbidden. Host access required.')
+      throw new ApiError(body.detail || 'Forbidden. Host access required.', response.status)
     }
     if (response.status === 422) {
       const detail = body.detail
@@ -49,12 +56,15 @@ export async function fetchWithAuth(input: RequestInfo | URL, init?: RequestInit
           if (typeof d === 'string') return d
           return `${d.loc?.slice(-1)[0] || 'field'}: ${d.msg || JSON.stringify(d)}`
         })
-        throw new Error(msgs.join(', '))
+        throw new ApiError(msgs.join(', '), response.status)
       }
-      throw new Error(detail || body.message || 'Validation failed.')
+      throw new ApiError(detail || body.message || 'Validation failed.', response.status)
     }
 
-    throw new Error(body.detail || body.message || `Request failed with status ${response.status}`)
+    throw new ApiError(
+      body.detail || body.message || `Request failed with status ${response.status}`,
+      response.status,
+    )
   }
 
   const contentType = response.headers.get('content-type') || ''
@@ -83,6 +93,36 @@ export interface ReceptionistAccount {
   phone_number: string
   is_verified: boolean
   roles: string[]
+  created_at?: string
+}
+
+function normalizeReceptionistList(data: unknown): ReceptionistAccount[] {
+  if (Array.isArray(data)) return data as ReceptionistAccount[]
+  if (!data || typeof data !== 'object') {
+    throw new Error('Unexpected response while loading receptionist accounts.')
+  }
+
+  const response = data as Record<string, unknown>
+  for (const key of ['receptionists', 'users', 'results', 'items', 'data']) {
+    const value = response[key]
+    if (Array.isArray(value)) return value as ReceptionistAccount[]
+    if (key === 'data' && value && typeof value === 'object') {
+      return normalizeReceptionistList(value)
+    }
+  }
+
+  throw new Error('Unexpected response while loading receptionist accounts.')
+}
+
+export async function fetchReceptionists(): Promise<ReceptionistAccount[]> {
+  try {
+    const data: unknown = await fetchWithAuth('/api/v1/users/receptionists')
+    if (data === '' || data == null) return []
+    return normalizeReceptionistList(data)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return []
+    throw error
+  }
 }
 
 export async function createReceptionist(

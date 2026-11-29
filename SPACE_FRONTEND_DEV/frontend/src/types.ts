@@ -28,6 +28,7 @@ export interface StaffAccount {
   hotelId: string
   phoneNumber: string
   createdAt: string
+  isActive?: boolean
 }
 
 // Session state structure

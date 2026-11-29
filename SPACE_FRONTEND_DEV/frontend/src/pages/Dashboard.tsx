@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import Sidebar from '../components/dashboard/Sidebar'
 import MiniHeader from '../components/dashboard/MiniHeader'
@@ -11,7 +11,8 @@ import SettingsView from '../components/dashboard/SettingsView'
 import SupportView from '../components/dashboard/SupportView'
 import StaffModal from '../components/dashboard/StaffModal'
 import type { Session, Branch, StaffAccount } from '../types'
-import { API_BASE_URL, createReceptionist } from '../lib/api'
+import { API_BASE_URL, createReceptionist, fetchReceptionists } from '../lib/api'
+import type { ReceptionistAccount } from '../lib/api'
 
 interface DashboardProps {
   session: Session
@@ -47,6 +48,19 @@ function isReceptionistProfile(user?: { role?: string; roles?: string[] } | null
   return isReceptionistRole(user?.role) || Boolean(user?.roles?.some(isReceptionistRole))
 }
 
+function mapReceptionistToStaff(account: ReceptionistAccount): StaffAccount {
+  return {
+    id: account.id,
+    name: account.full_name || 'Receptionist',
+    email: account.email || '',
+    role: 'RECEPTIONIST',
+    hotelId: account.hotel_id || '',
+    phoneNumber: account.phone_number || '',
+    createdAt: account.created_at || '',
+    isActive: account.is_active,
+  }
+}
+
 const getTabFromUrl = (): string => {
   const params = new URLSearchParams(window.location.search)
   const queryTab = params.get('tab')
@@ -71,6 +85,10 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null)
   const [userProfileLoaded, setUserProfileLoaded] = useState(false)
   const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>([])
+  const [isLoadingStaff, setIsLoadingStaff] = useState(true)
+  const [staffLoadError, setStaffLoadError] = useState<string | null>(null)
+  const staffRequestVersion = useRef(0)
+  const hasLoadedStaffAccounts = useRef(false)
 
   const isReceptionist = userProfile
     ? isReceptionistProfile(userProfile)
@@ -109,6 +127,31 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
       window.history.pushState({ tab: nextNav }, '', newUrl)
     }
   }
+
+  const loadStaffAccounts = useCallback(async () => {
+    const requestVersion = ++staffRequestVersion.current
+    setIsLoadingStaff(true)
+    setStaffLoadError(null)
+
+    try {
+      const accounts = await fetchReceptionists()
+      if (requestVersion !== staffRequestVersion.current) return
+      setStaffAccounts(accounts.map(mapReceptionistToStaff))
+    } catch (error) {
+      if (requestVersion !== staffRequestVersion.current) return
+      setStaffLoadError(error instanceof Error ? error.message : 'Unable to load receptionist accounts.')
+    } finally {
+      if (requestVersion === staffRequestVersion.current) setIsLoadingStaff(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!userProfileLoaded || isReceptionist) return
+    if (hasLoadedStaffAccounts.current && displayedNav !== 'receptionists') return
+
+    hasLoadedStaffAccounts.current = true
+    void loadStaffAccounts()
+  }, [displayedNav, isReceptionist, loadStaffAccounts, userProfileLoaded])
 
   useEffect(() => {
     async function loadDashboardData() {
@@ -200,6 +243,7 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
     pass: string
     phoneNumber: string
   }) => {
+    const shouldRefreshAfterCreate = displayedNav === 'receptionists'
     const receptionist = await createReceptionist({
       email: staffData.email,
       role: 'receptionist',
@@ -207,22 +251,18 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
       full_name: staffData.name,
       phone_number: staffData.phoneNumber,
     })
-    const newStaff: StaffAccount = {
-      id: receptionist.id,
-      name: receptionist.full_name,
-      email: receptionist.email,
-      role: 'RECEPTIONIST',
-      hotelId: receptionist.hotel_id,
-      phoneNumber: receptionist.phone_number,
-      createdAt: new Date().toISOString(),
-    }
-    setStaffAccounts((prev) => [...prev, newStaff])
+    const newStaff = mapReceptionistToStaff(receptionist)
+    setStaffAccounts((previous) => [
+      ...previous.filter((staff) => staff.id !== newStaff.id),
+      newStaff,
+    ])
     setIsStaffModalOpen(false)
     handleNavSelect('receptionists')
     notify(
       'Account Created',
       `Receptionist account created for ${receptionist.full_name}.`,
     )
+    if (shouldRefreshAfterCreate) void loadStaffAccounts()
   }
 
   return (
@@ -261,6 +301,9 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
           {displayedNav === 'receptionists' && (
             <Receptionists
               staffAccounts={staffAccounts}
+              isLoading={isLoadingStaff}
+              loadError={staffLoadError}
+              onRetry={() => void loadStaffAccounts()}
               onOpenStaffModal={() => setIsStaffModalOpen(true)}
             />
           )}
