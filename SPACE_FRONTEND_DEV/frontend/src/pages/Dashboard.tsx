@@ -93,8 +93,11 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
   const isReceptionist = userProfile
     ? isReceptionistProfile(userProfile)
     : isReceptionistProfile(session.user) || isReceptionistRole(session.role)
-  const displayedNav =
-    isReceptionist && activeNav !== 'bookings' && activeNav !== 'rooms' ? 'bookings' : activeNav
+  const displayedNav = !userProfileLoaded
+    ? 'bookings'
+    : isReceptionist && activeNav !== 'bookings' && activeNav !== 'rooms'
+      ? 'bookings'
+      : activeNav
 
   useEffect(() => {
     const handlePopState = () => {
@@ -229,7 +232,7 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
 
   const updatedSession: Session = {
     ...session,
-    role: isReceptionist ? 'RECEPTIONIST' : session.role,
+    role: !userProfileLoaded || isReceptionist ? 'RECEPTIONIST' : session.role,
     hotelName: branches[0]?.name || userProfile?.full_name || session?.hotelName || 'My Account',
     merchantId: userProfile?.id
       ? `MER-${userProfile.id.slice(0, 4).toUpperCase()}`
@@ -288,8 +291,6 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
         <main className="mx-auto h-full w-full flex-1 overflow-y-auto overscroll-contain px-4 py-6 pb-28 sm:px-6 lg:px-8 lg:py-8 lg:pb-16">
           {displayedNav === 'overview' && (
             <OverviewView
-              branches={branches}
-              sessionToken={session.token}
               onSessionInvalid={onSignOut}
             />
           )}
@@ -297,7 +298,7 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
             <ManageRooms onNotify={notify} readOnly={isReceptionist} />
           )}
           {displayedNav === 'bookings' && <Bookings onNotify={notify} />}
-          {displayedNav === 'payouts' && <Payouts onNotify={notify} />}
+          {displayedNav === 'payouts' && <Payouts onSessionInvalid={onSignOut} />}
           {displayedNav === 'receptionists' && (
             <Receptionists
               staffAccounts={staffAccounts}

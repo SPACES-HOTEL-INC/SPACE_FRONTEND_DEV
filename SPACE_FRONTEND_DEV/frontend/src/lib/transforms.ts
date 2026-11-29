@@ -3,6 +3,7 @@ import type { Booking, BookingStatus } from '../types'
 
 const statusMap: Record<string, BookingStatus> = {
   pending: 'Pending',
+  paid: 'Confirmed',
   confirmed: 'Confirmed',
   checked_in: 'Checked-In',
   checked_out: 'Completed',
@@ -29,8 +30,10 @@ function formatDate(iso?: string) {
 }
 
 export function mapHostBookingToBooking(h: HostBooking): Booking {
-  const statusKey = (h.status || '').toLowerCase()
-  const status: BookingStatus = statusMap[statusKey] || 'Pending'
+  const statusKey = (h.status || '').toLowerCase().replace(/-/g, '_')
+  const status: BookingStatus = h.checked_in_at
+    ? 'Checked-In'
+    : statusMap[statusKey] || 'Pending'
 
   return {
     id: h.id,

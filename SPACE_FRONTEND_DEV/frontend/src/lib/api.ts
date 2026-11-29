@@ -195,6 +195,16 @@ export interface HostBooking {
   updated_at?: string;
 }
 
+export interface HostProperty {
+  id: string;
+  hotel_name: string;
+  property_type?: string;
+  address?: string;
+  city?: string;
+  balance?: number | string | null;
+  pending_balance?: number | string | null;
+}
+
 // GET: Fetch bookings for host properties
 export async function fetchHostBookings(): Promise<HostBooking[]> {
   const data: any = await fetchWithAuth('/api/v1/bookings/host-bookings');
@@ -210,6 +220,30 @@ export async function fetchHostBookings(): Promise<HostBooking[]> {
   if (typeof data === 'object') return [data]
 
   return []
+}
+
+// GET: Fetch properties owned by the authenticated host.
+function normalizeHostProperties(data: unknown): HostProperty[] {
+  if (Array.isArray(data)) return data as HostProperty[]
+  if (!data || typeof data !== 'object') {
+    throw new Error('Unexpected response while loading host properties.')
+  }
+
+  const response = data as Record<string, unknown>
+  for (const key of ['properties', 'results', 'items', 'data']) {
+    const value = response[key]
+    if (Array.isArray(value)) return value as HostProperty[]
+    if (key === 'data' && value && typeof value === 'object') {
+      return normalizeHostProperties(value)
+    }
+  }
+
+  throw new Error('Unexpected response while loading host properties.')
+}
+
+export async function fetchHostProperties(): Promise<HostProperty[]> {
+  const data: unknown = await fetchWithAuth('/api/v1/properties/mine')
+  return normalizeHostProperties(data)
 }
 
 export interface CheckInBookingResponse {

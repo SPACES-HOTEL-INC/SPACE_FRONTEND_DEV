@@ -15,23 +15,39 @@ interface BookingsProps {
 // Visual style per booking status.
 const STATUS_STYLES: Record<BookingStatus, string> = {
   Pending: 'bg-amber-50 text-amber-700 ring-amber-600/20',
-  Confirmed: 'bg-brand-50 text-brand-700 ring-brand-600/20',
-  'Checked-In': 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
+  Confirmed: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  'Checked-In': 'bg-teal-50 text-teal-700 ring-teal-600/20',
   Completed: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
   Cancelled: 'bg-red-50 text-red-600 ring-red-600/20',
-  confirmed: 'bg-brand-50 text-brand-700 ring-brand-600/20',
-  checked_in: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
+  confirmed: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  checked_in: 'bg-teal-50 text-teal-700 ring-teal-600/20',
   checked_out: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
   cancelled: 'bg-red-50 text-red-600 ring-red-600/20',
 }
 
-function StatusBadge({ status, id }: { status: BookingStatus; id: string }) {
+function StatusBadge({
+  status,
+  id,
+}: {
+  status: BookingStatus
+  id: string
+}) {
+  const normalizedStatus = String(status).toLowerCase().replace(/-/g, '_')
+  const label =
+    status === 'Checked-In' || normalizedStatus === 'checked_in'
+      ? 'Checked In'
+      : status === 'Pending' || normalizedStatus === 'pending'
+        ? 'Pending Payment'
+        : status === 'Confirmed' || normalizedStatus === 'confirmed' || normalizedStatus === 'paid'
+          ? 'Paid'
+          : status
+
   return (
     <span
       className={cn('inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1', STATUS_STYLES[status])}
       data-testid={`booking-status-${id}`}
     >
-      {status}
+      {label}
     </span>
   )
 }
@@ -53,25 +69,37 @@ export default function Bookings({ onNotify }: BookingsProps) {
 
   useEffect(() => {
     let mounted = true
-    setLoading(true)
-    setError(null)
-
-    fetchHostBookings()
-      .then((items) => {
+    const loadBookings = async (showLoading: boolean) => {
+      if (showLoading) setLoading(true)
+      setError(null)
+      try {
+        const items = await fetchHostBookings()
         if (!mounted) return
-        // Ensure items is an array; api.ts normalises but be defensive here.
         const list = Array.isArray(items) ? items : []
         const mapped = list.map(mapHostBookingToBooking)
         setRows(mapped)
-      })
-      .catch((err) => {
+      } catch (err) {
         if (!mounted) return
-        setError(err?.message || String(err))
-      })
-      .finally(() => mounted && setLoading(false))
+        setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        if (mounted) setLoading(false)
+      }
+    }
+
+    const refreshOnFocus = () => {
+      if (document.visibilityState === 'visible') void loadBookings(false)
+    }
+
+    void loadBookings(true)
+    const intervalId = window.setInterval(() => void loadBookings(false), 30_000)
+    window.addEventListener('focus', refreshOnFocus)
+    document.addEventListener('visibilitychange', refreshOnFocus)
 
     return () => {
       mounted = false
+      window.clearInterval(intervalId)
+      window.removeEventListener('focus', refreshOnFocus)
+      document.removeEventListener('visibilitychange', refreshOnFocus)
     }
   }, [])
   const [query, setQuery] = useState('')
