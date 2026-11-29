@@ -1,9 +1,9 @@
 import { useMemo, useState, useEffect } from 'react'
-import { Search, ChevronDown, LogIn, LogOut, CalendarRange, Inbox, MessageSquareText } from 'lucide-react'
+import { Search, ChevronDown, LogIn, LogOut, CalendarRange, Inbox, MessageSquareText, X, Loader2 } from 'lucide-react'
 import { cn } from '../../lib/ui'
 import { BOOKING_STATUSES } from '../../data/mockData'
 import type { Booking, BookingStatus } from '../../types'
-import { fetchHostBookings } from '../../lib/api'
+import { checkInBooking, fetchHostBookings } from '../../lib/api'
 import { mapHostBookingToBooking } from '../../lib/transforms'
 import CustomSelect from '../ui/CustomSelect'
 import BookingTimeline from './BookingTimeline'
@@ -19,6 +19,10 @@ const STATUS_STYLES: Record<BookingStatus, string> = {
   'Checked-In': 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
   Completed: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
   Cancelled: 'bg-red-50 text-red-600 ring-red-600/20',
+  confirmed: 'bg-brand-50 text-brand-700 ring-brand-600/20',
+  checked_in: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
+  checked_out: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  cancelled: 'bg-red-50 text-red-600 ring-red-600/20',
 }
 
 function StatusBadge({ status, id }: { status: BookingStatus; id: string }) {
@@ -73,23 +77,57 @@ export default function Bookings({ onNotify }: BookingsProps) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'All' | BookingStatus>('All')
   const [openRequest, setOpenRequest] = useState<string | null>(null)
+  const [checkInTarget, setCheckInTarget] = useState<Booking | null>(null)
+  const [spcCode, setSpcCode] = useState('')
+  const [checkInError, setCheckInError] = useState('')
+  const [isCheckingIn, setIsCheckingIn] = useState(false)
 
   const filtered = useMemo(() => {
     return rows.filter((r) => {
       const guest = (r.guest || '').toLowerCase()
       const q = query.trim().toLowerCase()
+      const code = (r.spcCode || '').toLowerCase()
+      const bookingStatus = String(r.status || '').toLowerCase().replace(/-/g, '_')
       const statusMatches =
-        status === 'All' || (String(r.status || '').toLowerCase() === String(status).toLowerCase())
-      return guest.includes(q) && statusMatches
+        status === 'All' ||
+        bookingStatus === String(status).toLowerCase().replace(/-/g, '_')
+      return (!q || guest.includes(q) || code.includes(q) || bookingStatus.includes(q)) && statusMatches
     })
   }, [rows, query, status])
 
   const setRowStatus = (id: string, next: BookingStatus) =>
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: next } : r)))
 
-  const handleCheckIn = (b: Booking) => {
-    setRowStatus(b.id, 'Checked-In')
-    onNotify('Guest checked in', `${b.guest} is now Checked-In`)
+  const openCheckIn = (booking: Booking) => {
+    setCheckInTarget(booking)
+    setSpcCode(booking.spcCode || '')
+    setCheckInError('')
+  }
+
+  const handleCheckIn = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!checkInTarget) return
+
+    setIsCheckingIn(true)
+    setCheckInError('')
+    try {
+      const result = await checkInBooking(checkInTarget.id, spcCode.trim())
+      const checkedInAt =
+        result?.checked_in_at || result?.booking?.checked_in_at || new Date().toISOString()
+      setRows((previous) =>
+        previous.map((booking) =>
+          booking.id === checkInTarget.id
+            ? { ...booking, status: 'Checked-In', checkedInAt }
+            : booking,
+        ),
+      )
+      onNotify('Guest checked in', `${checkInTarget.guest} is now Checked-In`)
+      setCheckInTarget(null)
+    } catch (error) {
+      setCheckInError(error instanceof Error ? error.message : 'Unable to check in this guest.')
+    } finally {
+      setIsCheckingIn(false)
+    }
   }
   const handleCheckOut = (b: Booking) => {
     setRowStatus(b.id, 'Completed')
@@ -110,16 +148,16 @@ export default function Bookings({ onNotify }: BookingsProps) {
           <div className="relative flex-1 sm:max-w-xs">
             {/* WCAG 3.3.2 accessible label for screen readers */}
             <label htmlFor="guest-search" className="sr-only">
-              Search by guest name
+              Search by SPC code, guest name, or status
             </label>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
             <input
               id="guest-search"
               type="text"
-              aria-label="Search by guest name"
+              aria-label="Search by SPC code, guest name, or status"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by guest name…"
+              placeholder="Search SPC code, guest, or status…"
               className="w-full rounded-xl border border-line bg-canvas py-2.5 pl-10 pr-4 text-sm text-ink placeholder:text-slate-400 focus-ring"
               data-testid="bookings-search-input"
             />
@@ -148,10 +186,10 @@ export default function Bookings({ onNotify }: BookingsProps) {
 
         {/* Column header — desktop */}
         <div className="hidden grid-cols-[1.5fr_1.4fr_1.6fr_1fr_auto] gap-4 border-b border-line px-6 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 lg:grid">
-          <span>Guest</span>
-          <span>Room Type</span>
-          <span>Check-in / Check-out</span>
-          <span>Status</span>
+          <span>Guest / Booking</span>
+          <span>Property / Room</span>
+          <span>Stay</span>
+          <span>Status / Total</span>
           <span className="text-right">Action</span>
         </div>
 
@@ -215,14 +253,17 @@ export default function Bookings({ onNotify }: BookingsProps) {
                       )}
                     </div>
                   </div>
-                  <p className="text-xs text-slate-500">#{b.id.replace('bk-', '')}</p>
+                  <p className="text-xs text-slate-500">{b.guestEmail || 'Guest email unavailable'}</p>
+                  <p className="text-xs text-slate-500">
+                    {b.partySize ?? '—'} guests · SPC {b.spcCode || '—'}
+                  </p>
                 </div>
               </div>
 
               {/* Room type */}
               <div className="text-sm text-slate-700">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-400 lg:hidden">Room · </span>
-                {b.roomType}
+                <p className="font-semibold">{b.propertyName || 'Property unavailable'}</p>
+                <p className="text-xs text-slate-500">{b.roomType || 'Room unavailable'}</p>
               </div>
 
               {/* Dates */}
@@ -230,24 +271,32 @@ export default function Bookings({ onNotify }: BookingsProps) {
                 <CalendarRange className="h-4 w-4 flex-none text-slate-400" />
                 <span>
                   {b.checkIn} <span className="text-slate-400">→</span> {b.checkOut}
-                  <span className="ml-1 text-xs text-slate-400">({b.nights}n)</span>
+                  <span className="ml-1 text-xs text-slate-400">({b.nights} nights)</span>
                 </span>
               </div>
 
               {/* Status */}
               <div>
                 <StatusBadge status={b.status} id={b.id} />
+                <p className="mt-1 text-xs font-semibold text-slate-700">
+                  {b.amount == null ? 'Total —' : `Total ₦${b.amount.toLocaleString()}`}
+                </p>
+                {b.checkedInAt && (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Checked in {new Date(b.checkedInAt).toLocaleString()}
+                  </p>
+                )}
               </div>
 
               {/* Action */}
               <div className="lg:text-right">
-                {b.status === 'Confirmed' && (
+                {(b.status === 'Confirmed' || b.paymentStatus?.toLowerCase() === 'paid') && !b.checkedInAt && (
                   <button
-                    onClick={() => handleCheckIn(b)}
+                    onClick={() => openCheckIn(b)}
                     className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-200 hover:bg-brand-700 focus:outline-none focus:ring-4 focus:ring-brand-600/25 active:scale-[0.98] lg:w-auto"
                     data-testid={`booking-checkin-button-${b.id}`}
                   >
-                    <LogIn className="h-4 w-4" /> Check In
+                    <LogIn className="h-4 w-4" /> Check In Guest
                   </button>
                 )}
                 {b.status === 'Checked-In' && (
@@ -278,6 +327,60 @@ export default function Bookings({ onNotify }: BookingsProps) {
 
       {/* Visual weekly availability timeline */}
       <BookingTimeline />
+
+      {checkInTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="presentation">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="check-in-title"
+            className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-card-lg"
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 id="check-in-title" className="text-lg font-bold text-ink">Check In Guest</h3>
+                <p className="mt-1 text-sm text-slate-500">{checkInTarget.guest}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCheckInTarget(null)}
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
+                aria-label="Close check-in dialog"
+                disabled={isCheckingIn}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCheckIn} className="mt-5 space-y-4">
+              <label htmlFor="check-in-spc-code" className="block text-sm font-semibold text-slate-700">
+                Confirm booking SPC code
+              </label>
+              <input
+                id="check-in-spc-code"
+                autoFocus
+                required
+                value={spcCode}
+                onChange={(event) => setSpcCode(event.target.value)}
+                className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm text-ink focus-ring"
+                placeholder="Enter SPC code"
+              />
+              {checkInError && (
+                <p className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-700" role="alert">
+                  {checkInError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={isCheckingIn || !spcCode.trim()}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isCheckingIn && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isCheckingIn ? 'Checking in…' : 'Confirm Check-In'}
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
     </section>
   )
 }

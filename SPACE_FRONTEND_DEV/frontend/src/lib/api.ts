@@ -67,7 +67,7 @@ export async function fetchWithAuth(input: RequestInfo | URL, init?: RequestInit
 
 export interface CreateReceptionistPayload {
   email: string
-  role: 'consumer'
+  role: 'receptionist'
   password: string
   full_name: string
   phone_number: string
@@ -144,8 +144,12 @@ export interface HostBooking {
   check_in_date: string;
   check_out_date: string;
   num_nights: number;
+  num_guests?: number;
   total_price: number;
   status: string;
+  spc_code?: string;
+  checked_in_at?: string | null;
+  payment_status?: string;
   special_requests?: string;
   created_at: string;
   updated_at?: string;
@@ -166,6 +170,26 @@ export async function fetchHostBookings(): Promise<HostBooking[]> {
   if (typeof data === 'object') return [data]
 
   return []
+}
+
+export interface CheckInBookingResponse {
+  checked_in_at?: string | null
+  booking?: {
+    checked_in_at?: string | null
+  }
+}
+
+export async function checkInBooking(
+  bookingId: string,
+  spcCode: string,
+): Promise<CheckInBookingResponse> {
+  return fetchWithAuth(`/api/v1/bookings/${encodeURIComponent(bookingId)}/check-in`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ spc_code: spcCode }),
+  })
 }
 
 // Try to fetch weekly availability rows derived from host bookings.

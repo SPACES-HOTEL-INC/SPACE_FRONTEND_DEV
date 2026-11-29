@@ -35,45 +35,85 @@ interface UserProfile {
   id?: string
   full_name?: string
   email?: string
+  role?: string
+  roles?: string[]
 }
 
-// Helper to extract active tab from URL query params (e.g., ?tab=payouts)
+function isReceptionistRole(role?: string) {
+  return role?.toLowerCase() === 'receptionist'
+}
+
+function isReceptionistProfile(user?: { role?: string; roles?: string[] } | null) {
+  return isReceptionistRole(user?.role) || Boolean(user?.roles?.some(isReceptionistRole))
+}
+
 const getTabFromUrl = (): string => {
   const params = new URLSearchParams(window.location.search)
-  return params.get('tab') || 'overview'
+  const queryTab = params.get('tab')
+  if (queryTab) return queryTab
+
+  const path = window.location.pathname.split('/').filter(Boolean)
+  const route = path[0]?.toLowerCase()
+  if (route === 'settings') return 'settings'
+  if (route === 'property-type') return 'rooms'
+  if (route && ['overview', 'rooms', 'bookings', 'payouts', 'receptionists', 'support'].includes(route)) {
+    return route
+  }
+  return 'overview'
 }
 
 export default function Dashboard({ session, onSignOut }: DashboardProps) {
-  // 1. Initialize activeNav from current URL location query parameter
   const [activeNav, setActiveNav] = useState<string>(getTabFromUrl)
   const [menuOpen, setMenuOpen] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false)
   const [branches, setBranches] = useState<Branch[]>([])
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null)
+  const [userProfileLoaded, setUserProfileLoaded] = useState(false)
   const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>([])
 
-  // 2. Listen to browser Back/Forward navigation buttons (popstate)
+  const isReceptionist = userProfile
+    ? isReceptionistProfile(userProfile)
+    : isReceptionistProfile(session.user) || isReceptionistRole(session.role)
+  const displayedNav =
+    isReceptionist && activeNav !== 'bookings' && activeNav !== 'rooms' ? 'bookings' : activeNav
+
   useEffect(() => {
     const handlePopState = () => {
-      setActiveNav(getTabFromUrl())
+      const requestedTab = getTabFromUrl()
+      if (isReceptionist && requestedTab !== 'bookings' && requestedTab !== 'rooms') {
+        window.history.replaceState({ tab: 'bookings' }, '', '/?tab=bookings')
+        setActiveNav('bookings')
+        return
+      }
+      setActiveNav(requestedTab)
     }
 
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
-  }, [])
+  }, [isReceptionist])
 
-  // 3. Navigation handler that updates local state and pushes entry into browser history
+  useEffect(() => {
+    if (!userProfileLoaded || !isReceptionist) return
+    if (activeNav === 'bookings' || activeNav === 'rooms') return
+
+    setActiveNav('bookings')
+    window.history.replaceState({ tab: 'bookings' }, '', '/?tab=bookings')
+  }, [activeNav, isReceptionist, userProfileLoaded])
+
   const handleNavSelect = (navId: string) => {
-    setActiveNav(navId)
-    const newUrl = navId === 'overview' ? '/' : `/?tab=${navId}`
-    if (window.location.search !== `?tab=${navId}` && !(navId === 'overview' && !window.location.search)) {
-      window.history.pushState({ tab: navId }, '', newUrl)
+    const nextNav = isReceptionist && navId !== 'bookings' && navId !== 'rooms' ? 'bookings' : navId
+    setActiveNav(nextNav)
+    const newUrl = nextNav === 'overview' ? '/' : `/?tab=${nextNav}`
+    if (window.location.pathname + window.location.search !== newUrl) {
+      window.history.pushState({ tab: nextNav }, '', newUrl)
     }
   }
 
   useEffect(() => {
     async function loadDashboardData() {
+      setUserProfileLoaded(false)
+      setUserProfile(null)
       // 1. Extract raw token string safely
       const rawToken =
         session?.token ||
@@ -86,6 +126,7 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
       // 2. Validate token format (Must have exactly 3 dot-separated JWT segments)
       if (!cleanToken || cleanToken === 'null' || cleanToken === 'undefined' || cleanToken.split('.').length !== 3) {
         console.warn('⚠️ Invalid or missing JWT token. Please sign in again.')
+        setUserProfileLoaded(true)
         return
       }
 
@@ -98,14 +139,15 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
       try {
         const userRes = await fetch(`${API_BASE_URL}/api/v1/users/me`, { headers })
         if (userRes.ok) {
-          const userData = await userRes.json()
-          console.log('✅ User profile fetched:', userData)
+          const userData: UserProfile = await userRes.json()
           setUserProfile(userData)
         } else if (userRes.status === 401) {
           console.warn('⚠️ Session expired or invalid token.')
         }
       } catch (err) {
         console.error('❌ User profile request error:', err)
+      } finally {
+        setUserProfileLoaded(true)
       }
 
       // Fetch Host Properties
@@ -144,6 +186,7 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
 
   const updatedSession: Session = {
     ...session,
+    role: isReceptionist ? 'RECEPTIONIST' : session.role,
     hotelName: branches[0]?.name || userProfile?.full_name || session?.hotelName || 'My Account',
     merchantId: userProfile?.id
       ? `MER-${userProfile.id.slice(0, 4).toUpperCase()}`
@@ -159,7 +202,7 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
   }) => {
     const receptionist = await createReceptionist({
       email: staffData.email,
-      role: 'consumer',
+      role: 'receptionist',
       password: staffData.pass,
       full_name: staffData.name,
       phone_number: staffData.phoneNumber,
@@ -185,7 +228,7 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-canvas">
       <Sidebar
-        active={activeNav}
+        active={displayedNav}
         onSelect={handleNavSelect}
         mobileOpen={menuOpen}
         onClose={() => setMenuOpen(false)}
@@ -203,25 +246,25 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
         />
 
         <main className="mx-auto h-full w-full flex-1 overflow-y-auto overscroll-contain px-4 py-6 pb-28 sm:px-6 lg:px-8 lg:py-8 lg:pb-16">
-          {activeNav === 'overview' && (
+          {displayedNav === 'overview' && (
             <OverviewView
               branches={branches}
               sessionToken={session.token}
               onSessionInvalid={onSignOut}
             />
           )}
-          {(activeNav === 'rooms' || activeNav === 'property-type' || activeNav === 'manage-rooms') && (
-            <ManageRooms onNotify={notify} />
+          {(displayedNav === 'rooms' || displayedNav === 'property-type' || displayedNav === 'manage-rooms') && (
+            <ManageRooms onNotify={notify} readOnly={isReceptionist} />
           )}
-          {activeNav === 'bookings' && <Bookings onNotify={notify} />}
-          {activeNav === 'payouts' && <Payouts onNotify={notify} />}
-          {activeNav === 'receptionists' && (
+          {displayedNav === 'bookings' && <Bookings onNotify={notify} />}
+          {displayedNav === 'payouts' && <Payouts onNotify={notify} />}
+          {displayedNav === 'receptionists' && (
             <Receptionists
               staffAccounts={staffAccounts}
               onOpenStaffModal={() => setIsStaffModalOpen(true)}
             />
           )}
-          {activeNav === 'settings' && (
+          {displayedNav === 'settings' && (
             <SettingsView
               initialFullName={userProfile?.full_name || session.user?.full_name}
               onProfileNameSaved={(fullName) =>
@@ -229,7 +272,7 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
               }
             />
           )}
-          {activeNav === 'support' && <SupportView />}
+          {displayedNav === 'support' && <SupportView />}
         </main>
       </div>
 

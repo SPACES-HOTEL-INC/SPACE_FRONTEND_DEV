@@ -23,6 +23,7 @@ function SidebarContent({
   onOpenStaffModal,
 }: Pick<SidebarProps, 'active' | 'onSelect' | 'onSignOut' | 'session' | 'branches' | 'onOpenStaffModal'>) {
   const isCEO = session?.role !== 'RECEPTIONIST'
+  const isReceptionist = !isCEO
 
   return (
     <div className="flex h-full flex-col">
@@ -37,10 +38,9 @@ function SidebarContent({
           </span>
         </div>
 
-        {NAV_ITEMS.filter((item) => {
-          if (!isCEO && item.id === 'payouts') return false
-          return true
-        }).map(({ id, label, icon: Icon }) => {
+        {NAV_ITEMS.filter((item) =>
+          isReceptionist ? item.id === 'rooms' || item.id === 'bookings' : true,
+        ).map(({ id, label, icon: Icon }) => {
           const isActive = id === active
           const displayLabel = id === 'rooms' || id === 'manage-rooms' ? 'Property Type' : label
 
@@ -90,24 +90,26 @@ function SidebarContent({
             Settings
           </button>
         )}
-        <button
-          onClick={() => onSelect('support')}
-          className={cn(
-            'group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-200',
-            active === 'support'
-              ? 'bg-brand-600 text-white shadow-[0_10px_20px_-10px_rgba(15,118,110,0.8)]'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-ink',
-          )}
-          data-testid="nav-item-support"
-        >
-          <LifeBuoy
+        {isCEO && (
+          <button
+            onClick={() => onSelect('support')}
             className={cn(
-              'h-5 w-5 transition-colors',
-              active === 'support' ? 'text-white' : 'text-slate-400 group-hover:text-brand-600',
+              'group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-200',
+              active === 'support'
+                ? 'bg-brand-600 text-white shadow-[0_10px_20px_-10px_rgba(15,118,110,0.8)]'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-ink',
             )}
-          />
-          Support
-        </button>
+            data-testid="nav-item-support"
+          >
+            <LifeBuoy
+              className={cn(
+                'h-5 w-5 transition-colors',
+                active === 'support' ? 'text-white' : 'text-slate-400 group-hover:text-brand-600',
+              )}
+            />
+            Support
+          </button>
+        )}
         <button
           onClick={onSignOut}
           className={cn(

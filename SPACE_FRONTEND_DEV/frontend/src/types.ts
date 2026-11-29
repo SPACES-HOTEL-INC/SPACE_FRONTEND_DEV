@@ -44,6 +44,8 @@ export interface Session {
     id?: string
     email?: string
     full_name?: string
+    role?: string
+    roles?: string[]
     [key: string]: any
   }
 }
@@ -75,6 +77,10 @@ export interface Booking {
   branchId?: string
   guestName?: string
   guestEmail?: string
+  propertyName?: string
+  spcCode?: string
+  checkedInAt?: string | null
+  paymentStatus?: string
   roomTypeName?: string
   checkInDate?: string
   checkOutDate?: string

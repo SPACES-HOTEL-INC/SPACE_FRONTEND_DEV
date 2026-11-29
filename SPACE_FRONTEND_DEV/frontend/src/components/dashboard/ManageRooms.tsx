@@ -18,11 +18,12 @@ interface Property {
 
 interface ManageRoomsProps {
   onNotify: (title: string, message: string) => void
+  readOnly?: boolean
 }
 
 const MAX_CARD_ICONS = 5
 
-export default function ManageRooms({ onNotify }: ManageRoomsProps) {
+export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsProps) {
   // Properties Ecosystem State
   const [properties, setProperties] = useState<Property[]>([])
   const [activePropertyId, setActivePropertyId] = useState<string>('')
@@ -174,29 +175,33 @@ export default function ManageRooms({ onNotify }: ManageRoomsProps) {
               </div>
             )}
 
-            <button
-              onClick={() => {
-                setEditingProperty(activeProperty)
-                setPropertyModalOpen(true)
-              }}
-              title="Edit this branch profile info"
-              className="inline-flex h-14 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 shrink-0"
-            >
-              <Edit3 className="h-4 w-4" />
-            </button>
+            {!readOnly && (
+              <button
+                onClick={() => {
+                  setEditingProperty(activeProperty)
+                  setPropertyModalOpen(true)
+                }}
+                title="Edit this branch profile info"
+                className="inline-flex h-14 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 shrink-0"
+              >
+                <Edit3 className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
 
-        <button
-          onClick={() => {
-            setEditingProperty(null)
-            setPropertyModalOpen(true)
-          }}
-          className="inline-flex h-14 items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-200 hover:bg-slate-800"
-        >
-          <Building2 className="h-4 w-4" />
-          Create New Property
-        </button>
+        {!readOnly && (
+          <button
+            onClick={() => {
+              setEditingProperty(null)
+              setPropertyModalOpen(true)
+            }}
+            className="inline-flex h-14 items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-200 hover:bg-slate-800"
+          >
+            <Building2 className="h-4 w-4" />
+            Create New Property
+          </button>
+        )}
       </div>
 
       {/* Grid Content Layout Headers */}
@@ -218,13 +223,15 @@ export default function ManageRooms({ onNotify }: ManageRoomsProps) {
             </p>
           </div>
 
-          <button
-            onClick={() => setPanelOpen(true)}
-            className="group inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 transition-all active:scale-[0.99]"
-          >
-            <Plus className="h-[18px] w-[18px] transition-transform duration-200 group-hover:rotate-90" />
-            Add New Room Type
-          </button>
+          {!readOnly && (
+            <button
+              onClick={() => setPanelOpen(true)}
+              className="group inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 transition-all active:scale-[0.99]"
+            >
+              <Plus className="h-[18px] w-[18px] transition-transform duration-200 group-hover:rotate-90" />
+              Add New Room Type
+            </button>
+          )}
         </div>
       )}
 
@@ -250,8 +257,9 @@ export default function ManageRooms({ onNotify }: ManageRoomsProps) {
           <article key={room.id} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm hover:-translate-y-0.5 transition-all">
             <div className="relative">
               <RoomImageCarousel images={room.images?.length ? room.images : ['https://images.unsplash.com/...']} title={room.title} testId={room.id} />
-              <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-emerald-700 backdrop-blur">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Active
+              <span className={`absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide backdrop-blur ${room.status === 'maintenance' ? 'text-amber-700' : 'text-emerald-700'}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${room.status === 'maintenance' ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                {room.status === 'maintenance' ? 'Unavailable' : 'Available'}
               </span>
               <span className="absolute right-3 top-3 rounded-lg bg-slate-900/80 px-2.5 py-1 text-sm font-bold text-white backdrop-blur">
                 {room.currency}{room.price.toLocaleString()}<span className="text-xs font-medium text-slate-300"> /night</span>
@@ -280,17 +288,21 @@ export default function ManageRooms({ onNotify }: ManageRoomsProps) {
         )}
       </div>
 
-      <PropertyFormModal
-        open={propertyModalOpen}
-        editingProperty={editingProperty}
-        onClose={() => {
-          setPropertyModalOpen(false)
-          setEditingProperty(null)
-        }}
-        onSave={handleSaveProperty}
-      />
+      {!readOnly && (
+        <>
+          <PropertyFormModal
+            open={propertyModalOpen}
+            editingProperty={editingProperty}
+            onClose={() => {
+              setPropertyModalOpen(false)
+              setEditingProperty(null)
+            }}
+            onSave={handleSaveProperty}
+          />
 
-      <RoomFormPanel open={panelOpen} onClose={() => setPanelOpen(false)} onSave={handleSaveRoom} />
+          <RoomFormPanel open={panelOpen} onClose={() => setPanelOpen(false)} onSave={handleSaveRoom} />
+        </>
+      )}
       <FacilitiesModal room={facilitiesRoom} onClose={() => setFacilitiesRoom(null)} />
     </section>
   )
