@@ -8,13 +8,23 @@ interface OverviewData {
   pendingBalance: number
   totalProperties: number
   activeBookings: number
+  hasCheckedInBookings: boolean
 }
 
 interface Props {
   onSessionInvalid: () => void
+  onShortcut: (shortcut: OverviewShortcut) => void
 }
 
+export type OverviewShortcut =
+  | 'available-balance'
+  | 'pending-balance'
+  | 'paid-revenue'
+  | 'active-bookings'
+  | 'properties'
+
 const PAID_STATUSES = new Set(['paid', 'confirmed', 'checked_in'])
+const ACTIVE_BOOKING_STATUSES = new Set(['pending', 'confirmed', 'checked_in'])
 
 function sumBalance(value: number | string | null | undefined) {
   const amount = Number(value || 0)
@@ -29,13 +39,14 @@ function formatNaira(amount: number) {
   }).format(amount)
 }
 
-export default function Overview({ onSessionInvalid }: Props) {
+export default function Overview({ onSessionInvalid, onShortcut }: Props) {
   const [data, setData] = useState<OverviewData>({
     totalPaidRevenue: 0,
     availableBalance: 0,
     pendingBalance: 0,
     totalProperties: 0,
     activeBookings: 0,
+    hasCheckedInBookings: false,
   })
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -55,6 +66,9 @@ export default function Overview({ onSessionInvalid }: Props) {
         const paidBookings = bookings.filter((booking) =>
           PAID_STATUSES.has(booking.status.toLowerCase().replace(/-/g, '_')),
         )
+        const normalizedBookingStatuses = bookings.map((booking) =>
+          booking.status.toLowerCase().replace(/-/g, '_'),
+        )
 
         if (isMounted) {
           setData({
@@ -71,9 +85,10 @@ export default function Overview({ onSessionInvalid }: Props) {
               0,
             ),
             totalProperties: properties.length,
-            activeBookings: bookings.filter((booking) =>
-              ['pending', 'confirmed'].includes(booking.status.toLowerCase()),
+            activeBookings: normalizedBookingStatuses.filter((status) =>
+              ACTIVE_BOOKING_STATUSES.has(status),
             ).length,
+            hasCheckedInBookings: normalizedBookingStatuses.includes('checked_in'),
           })
         }
       } catch (error) {
@@ -106,12 +121,17 @@ export default function Overview({ onSessionInvalid }: Props) {
     }
   }, [onSessionInvalid])
 
-  const metrics = [
-    { label: 'Available Balance', value: formatNaira(data.availableBalance), icon: Wallet },
-    { label: 'Pending Balance', value: formatNaira(data.pendingBalance), icon: Clock },
-    { label: 'Total Paid Revenue', value: formatNaira(data.totalPaidRevenue), icon: DollarSign },
-    { label: 'Active Bookings', value: data.activeBookings, icon: Calendar },
-    { label: 'Properties', value: data.totalProperties, icon: Home },
+  const metrics: {
+    label: string
+    value: string | number
+    icon: typeof Home
+    shortcut: OverviewShortcut
+  }[] = [
+    { label: 'Available Balance', value: formatNaira(data.availableBalance), icon: Wallet, shortcut: 'available-balance' },
+    { label: 'Pending Balance', value: formatNaira(data.pendingBalance), icon: Clock, shortcut: 'pending-balance' },
+    { label: 'Total Paid Revenue', value: formatNaira(data.totalPaidRevenue), icon: DollarSign, shortcut: 'paid-revenue' },
+    { label: 'Active Bookings', value: data.activeBookings, icon: Calendar, shortcut: 'active-bookings' },
+    { label: 'Properties', value: data.totalProperties, icon: Home, shortcut: 'properties' },
   ]
 
   return (
@@ -135,14 +155,34 @@ export default function Overview({ onSessionInvalid }: Props) {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {metrics.map(({ label, value, icon: Icon }) => (
-          <div key={label} className="rounded-xl border border-line bg-white p-6 shadow-sm">
+        {metrics.map(({ label, value, icon: Icon, shortcut }) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => onShortcut(shortcut)}
+            aria-label={`View ${label}`}
+            className="group cursor-pointer rounded-xl border border-line bg-white p-6 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+          >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium text-slate-500">{label}</h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-medium text-slate-500">{label}</h3>
+                {label === 'Active Bookings' && data.hasCheckedInBookings && (
+                  <span
+                    className="h-2.5 w-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-100"
+                    role="img"
+                    aria-label="A client is currently checked in"
+                    title="A client is currently checked in"
+                    data-testid="active-bookings-occupied-indicator"
+                  />
+                )}
+              </div>
               <Icon className="h-5 w-5 text-brand-600" />
             </div>
             <p className="mt-2 text-3xl font-bold text-ink">{value}</p>
-          </div>
+            <span className="mt-3 inline-block text-xs font-semibold text-brand-700 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+              View →
+            </span>
+          </button>
         ))}
       </div>
     </div>

@@ -7,7 +7,7 @@ interface OtpVerificationProps {
   onAuthenticated: (session: Session) => void
   onNavigateLogin: () => void
 }
-import { API_BASE_URL } from '../../lib/api'
+import { API_BASE_URL, storeAuthTokens } from '../../lib/api'
 
 export default function OtpVerification({
   email,
@@ -101,7 +101,7 @@ export default function OtpVerification({
       // If response returns access token / user payload:
       if (resData.access_token || resData.token) {
         const token = resData.access_token || resData.token
-        localStorage.setItem('token', token)
+        storeAuthTokens(token, resData.refresh_token, true)
         onAuthenticated({
           token,
           user: resData.user || { email },

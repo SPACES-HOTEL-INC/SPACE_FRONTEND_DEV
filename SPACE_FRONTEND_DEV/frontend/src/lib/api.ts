@@ -1,12 +1,68 @@
+const ACCESS_TOKEN_KEY = 'hm_access_token'
+const REFRESH_TOKEN_KEY = 'hm_refresh_token'
+export const SESSION_EXPIRED_EVENT = 'hm:session-expired'
+
+let refreshInFlight: Promise<string> | null = null
+let sessionExpiryHandled = false
+
+function getAuthStorages(): Storage[] {
+  if (typeof window === 'undefined') return []
+  return [window.localStorage, window.sessionStorage]
+}
+
 export function getStoredAuthToken(): string {
   if (typeof window === 'undefined') return ''
 
   return (
+    localStorage.getItem(ACCESS_TOKEN_KEY) ||
+    sessionStorage.getItem(ACCESS_TOKEN_KEY) ||
     localStorage.getItem('token') ||
     localStorage.getItem('access_token') ||
     sessionStorage.getItem('access_token') ||
+    sessionStorage.getItem('token') ||
     ''
   )
+}
+
+function getStoredRefreshToken(): string {
+  if (typeof window === 'undefined') return ''
+  return localStorage.getItem(REFRESH_TOKEN_KEY) || sessionStorage.getItem(REFRESH_TOKEN_KEY) || ''
+}
+
+export function storeAuthTokens(
+  accessToken: string,
+  refreshToken?: string,
+  remember = true,
+): void {
+  const [localStorage, sessionStorage] = getAuthStorages()
+  if (!localStorage || !sessionStorage) return
+
+  const targetStorage = remember ? localStorage : sessionStorage
+  const otherStorage = remember ? sessionStorage : localStorage
+
+  otherStorage.removeItem(ACCESS_TOKEN_KEY)
+  otherStorage.removeItem(REFRESH_TOKEN_KEY)
+  otherStorage.removeItem('access_token')
+  otherStorage.removeItem('token')
+
+  targetStorage.setItem(ACCESS_TOKEN_KEY, accessToken)
+  targetStorage.setItem('access_token', accessToken)
+  if (refreshToken) {
+    targetStorage.setItem(REFRESH_TOKEN_KEY, refreshToken)
+  } else {
+    targetStorage.removeItem(REFRESH_TOKEN_KEY)
+  }
+  targetStorage.removeItem('token')
+  sessionExpiryHandled = false
+}
+
+export function clearAuthTokens(): void {
+  for (const storage of getAuthStorages()) {
+    storage.removeItem(ACCESS_TOKEN_KEY)
+    storage.removeItem(REFRESH_TOKEN_KEY)
+    storage.removeItem('token')
+    storage.removeItem('access_token')
+  }
 }
 
 // Production requests use the Vercel same-origin rewrite; development calls Railway directly.
@@ -22,19 +78,78 @@ export class ApiError extends Error {
   }
 }
 
-export async function fetchWithAuth(input: RequestInfo | URL, init?: RequestInit) {
-  const token = getStoredAuthToken()
-  const headers = new Headers(init?.headers as HeadersInit || {})
-  if (token) headers.set('Authorization', `Bearer ${token}`)
+function resolveRequestUrl(input: RequestInfo | URL): RequestInfo | URL {
+  if (typeof input === 'string' && input.startsWith('/')) return `${API_BASE_URL}${input}`
+  return input
+}
 
-  // Prepend API_BASE_URL if input is a relative path starting with '/'
-  let url = input
-  if (typeof input === 'string' && input.startsWith('/')) {
-    url = `${API_BASE_URL}${input}`
-  }
+function isAuthEndpoint(input: RequestInfo | URL): boolean {
+  const requestUrl = input instanceof Request ? input.url : input.toString()
+  const pathname = new URL(requestUrl, window.location.origin).pathname
+  return /\/api\/v1\/auth\/(?:login|refresh)\/?$/.test(pathname)
+}
 
-  const response = await fetch(url, { ...(init || {}), headers })
+function notifySessionExpired(showNotice: boolean): void {
+  if (sessionExpiryHandled || typeof window === 'undefined') return
 
+  sessionExpiryHandled = true
+  window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT, {
+    detail: showNotice ? { message: 'Your session has expired. Please sign in again.' } : {},
+  }))
+}
+
+async function refreshAccessToken(refreshToken: string): Promise<string> {
+  if (refreshInFlight) return refreshInFlight
+
+  refreshInFlight = (async () => {
+    const url = `${API_BASE_URL}/api/v1/auth/refresh?refresh_token=${encodeURIComponent(refreshToken)}`
+    const response = await fetch(url, { method: 'POST' })
+
+    if (response.status === 401 || response.status === 403) {
+      clearAuthTokens()
+      notifySessionExpired(true)
+      throw new ApiError('Your session has expired. Please sign in again.', response.status)
+    }
+
+    if (!response.ok) {
+      throw new ApiError(`Token refresh failed with status ${response.status}.`, response.status)
+    }
+
+    let data: unknown
+    try {
+      data = await response.json()
+    } catch {
+      throw new ApiError('Token refresh returned an invalid response.', response.status)
+    }
+
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      typeof (data as Record<string, unknown>).access_token !== 'string' ||
+      typeof (data as Record<string, unknown>).refresh_token !== 'string'
+    ) {
+      throw new ApiError('Token refresh returned an invalid response.', response.status)
+    }
+
+    const tokens = data as { access_token: string; refresh_token: string }
+    if (!tokens.access_token || !tokens.refresh_token) {
+      throw new ApiError('Token refresh returned an invalid response.', response.status)
+    }
+
+    const remember =
+      localStorage.getItem(REFRESH_TOKEN_KEY) !== null ||
+      (sessionStorage.getItem(REFRESH_TOKEN_KEY) === null &&
+        localStorage.getItem(ACCESS_TOKEN_KEY) !== null)
+    storeAuthTokens(tokens.access_token, tokens.refresh_token, remember)
+    return tokens.access_token
+  })().finally(() => {
+    refreshInFlight = null
+  })
+
+  return refreshInFlight
+}
+
+async function parseApiResponse(response: Response) {
   if (!response.ok) {
     let body: any = {}
     try {
@@ -73,6 +188,40 @@ export async function fetchWithAuth(input: RequestInfo | URL, init?: RequestInit
   }
 
   return response.text()
+}
+
+export async function fetchWithAuth(input: RequestInfo | URL, init?: RequestInit) {
+  const url = resolveRequestUrl(input)
+  const authEndpoint = isAuthEndpoint(url)
+  const requestToken = authEndpoint ? '' : getStoredAuthToken()
+  const makeRequest = (token: string) => {
+    const headers = new Headers(url instanceof Request ? url.headers : undefined)
+    new Headers(init?.headers as HeadersInit || {}).forEach((value, key) => headers.set(key, value))
+    if (authEndpoint) headers.delete('Authorization')
+    else if (token) headers.set('Authorization', `Bearer ${token}`)
+    return fetch(url instanceof Request ? url.clone() : url, { ...(init || {}), headers })
+  }
+
+  const response = await makeRequest(requestToken)
+
+  if (response.status === 401 && !authEndpoint) {
+    const latestAccessToken = getStoredAuthToken()
+    if (latestAccessToken && latestAccessToken !== requestToken) {
+      return parseApiResponse(await makeRequest(latestAccessToken))
+    }
+
+    const refreshToken = getStoredRefreshToken()
+    if (!refreshToken) {
+      clearAuthTokens()
+      notifySessionExpired(false)
+      throw new ApiError('Unauthorized. Please sign in again.', response.status)
+    }
+
+    const newAccessToken = await refreshAccessToken(refreshToken)
+    return parseApiResponse(await makeRequest(newAccessToken))
+  }
+
+  return parseApiResponse(response)
 }
 
 export interface CreateReceptionistPayload {
@@ -264,6 +413,34 @@ export async function checkInBooking(
     },
     body: JSON.stringify({ spc_code: spcCode }),
   })
+}
+
+export async function checkOutBooking(bookingId: string): Promise<void> {
+  const endpoint = `/api/v1/bookings/${encodeURIComponent(bookingId)}`
+  try {
+    await fetchWithAuth(`${endpoint}/check-out`, { method: 'POST' })
+    return
+  } catch (error) {
+    if (!(error instanceof ApiError) || (error.status !== 404 && error.status !== 405)) {
+      throw error
+    }
+  }
+
+  try {
+    await fetchWithAuth(endpoint, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'completed' }),
+    })
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 405)) {
+      throw new ApiError(
+        'Guest check-out is not available yet because the backend check-out endpoint is pending.',
+        error.status,
+      )
+    }
+    throw error
+  }
 }
 
 // Try to fetch weekly availability rows derived from host bookings.

@@ -3,7 +3,7 @@ import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, AlertCircle } from 'lucid
 import FormField from './FormField'
 import { inputClass } from '../../lib/ui'
 import { DEMO_SESSION } from '../../data/mockData'
-import { API_BASE_URL } from '../../lib/api'
+import { API_BASE_URL, storeAuthTokens } from '../../lib/api'
 import type { Session } from '../../types'
 
 interface SignInProps {
@@ -41,6 +41,7 @@ export default function SignIn({ onAuthenticated, onNavigateSignup, onNavigateFo
 
       const data = await response.json().catch(() => ({}))
       const accessToken = data.access_token || data.token
+      const refreshToken = typeof data.refresh_token === 'string' ? data.refresh_token : undefined
       if (!response.ok) {
         throw new Error(data.detail || data.message || 'Invalid email or password.')
       }
@@ -49,15 +50,7 @@ export default function SignIn({ onAuthenticated, onNavigateSignup, onNavigateFo
         throw new Error('Sign-in response did not include an authentication token.')
       }
 
-      localStorage.removeItem('token')
-      localStorage.removeItem('access_token')
-      sessionStorage.removeItem('token')
-      sessionStorage.removeItem('access_token')
-      if (remember) {
-        localStorage.setItem('access_token', accessToken)
-      } else {
-        sessionStorage.setItem('access_token', accessToken)
-      }
+      storeAuthTokens(accessToken, refreshToken, remember)
 
       const managerName = data.user?.full_name || data.full_name
 

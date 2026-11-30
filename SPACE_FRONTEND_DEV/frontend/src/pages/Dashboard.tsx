@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import Sidebar from '../components/dashboard/Sidebar'
 import MiniHeader from '../components/dashboard/MiniHeader'
-import OverviewView from '../components/dashboard/OverviewView'
+import OverviewView, { type OverviewShortcut } from '../components/dashboard/OverviewView'
 import ManageRooms from '../components/dashboard/ManageRooms'
 import Bookings from '../components/dashboard/Bookings'
 import Payouts from '../components/dashboard/Payouts'
@@ -11,7 +11,7 @@ import SettingsView from '../components/dashboard/SettingsView'
 import SupportView from '../components/dashboard/SupportView'
 import StaffModal from '../components/dashboard/StaffModal'
 import type { Session, Branch, StaffAccount } from '../types'
-import { API_BASE_URL, createReceptionist, fetchReceptionists } from '../lib/api'
+import { createReceptionist, fetchReceptionists, fetchWithAuth } from '../lib/api'
 import type { ReceptionistAccount } from '../lib/api'
 
 interface DashboardProps {
@@ -78,6 +78,8 @@ const getTabFromUrl = (): string => {
 
 export default function Dashboard({ session, onSignOut }: DashboardProps) {
   const [activeNav, setActiveNav] = useState<string>(getTabFromUrl)
+  const [payoutFocus, setPayoutFocus] = useState<'available' | 'pending' | 'revenue' | null>(null)
+  const [activeBookingsOnly, setActiveBookingsOnly] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false)
@@ -131,6 +133,26 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
     }
   }
 
+  const handleOverviewShortcut = (shortcut: OverviewShortcut) => {
+    if (shortcut === 'available-balance' || shortcut === 'pending-balance' || shortcut === 'paid-revenue') {
+      setPayoutFocus(
+        shortcut === 'available-balance' ? 'available' : shortcut === 'pending-balance' ? 'pending' : 'revenue',
+      )
+      handleNavSelect('payouts')
+      return
+    }
+
+    if (shortcut === 'active-bookings') {
+      setActiveBookingsOnly(true)
+      handleNavSelect('bookings')
+      return
+    }
+
+    handleNavSelect('rooms')
+  }
+
+  const clearPayoutFocus = useCallback(() => setPayoutFocus(null), [])
+
   const loadStaffAccounts = useCallback(async () => {
     const requestVersion = ++staffRequestVersion.current
     setIsLoadingStaff(true)
@@ -160,36 +182,11 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
     async function loadDashboardData() {
       setUserProfileLoaded(false)
       setUserProfile(null)
-      // 1. Extract raw token string safely
-      const rawToken =
-        session?.token ||
-        localStorage.getItem('token') ||
-        localStorage.getItem('access_token') ||
-        ''
-
-      const cleanToken = rawToken.replace(/^["']|["']$/g, '').trim()
-
-      // 2. Validate token format (Must have exactly 3 dot-separated JWT segments)
-      if (!cleanToken || cleanToken === 'null' || cleanToken === 'undefined' || cleanToken.split('.').length !== 3) {
-        console.warn('⚠️ Invalid or missing JWT token. Please sign in again.')
-        setUserProfileLoaded(true)
-        return
-      }
-
-      const headers = {
-        Authorization: `Bearer ${cleanToken}`,
-        'Content-Type': 'application/json',
-      }
 
       // Fetch User Profile
       try {
-        const userRes = await fetch(`${API_BASE_URL}/api/v1/users/me`, { headers })
-        if (userRes.ok) {
-          const userData: UserProfile = await userRes.json()
-          setUserProfile(userData)
-        } else if (userRes.status === 401) {
-          console.warn('⚠️ Session expired or invalid token.')
-        }
+        const userData = await fetchWithAuth('/api/v1/users/me') as UserProfile
+        setUserProfile(userData)
       } catch (err) {
         console.error('❌ User profile request error:', err)
       } finally {
@@ -198,21 +195,18 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
 
       // Fetch Host Properties
       try {
-        const propRes = await fetch(`${API_BASE_URL}/api/v1/properties/mine`, { headers })
-        if (propRes.ok) {
-          const propData: ApiProperty[] = await propRes.json()
-          console.log('✅ Properties fetched:', propData)
+        const propData = await fetchWithAuth('/api/v1/properties/mine') as ApiProperty[]
+        console.log('✅ Properties fetched:', propData)
 
-          if (Array.isArray(propData) && propData.length > 0) {
-            const mappedBranches: Branch[] = propData.map((prop) => ({
-              id: prop.id,
-              name: prop.hotel_name,
-              propertyType: prop.property_type,
-              address: prop.address,
-              city: prop.city || '',
-            }))
-            setBranches(mappedBranches)
-          }
+        if (Array.isArray(propData) && propData.length > 0) {
+          const mappedBranches: Branch[] = propData.map((prop) => ({
+            id: prop.id,
+            name: prop.hotel_name,
+            propertyType: prop.property_type,
+            address: prop.address,
+            city: prop.city || '',
+          }))
+          setBranches(mappedBranches)
         }
       } catch (err) {
         console.error('❌ Properties request error:', err)
@@ -292,13 +286,27 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
           {displayedNav === 'overview' && (
             <OverviewView
               onSessionInvalid={onSignOut}
+              onShortcut={handleOverviewShortcut}
             />
           )}
           {(displayedNav === 'rooms' || displayedNav === 'property-type' || displayedNav === 'manage-rooms') && (
             <ManageRooms onNotify={notify} readOnly={isReceptionist} />
           )}
-          {displayedNav === 'bookings' && <Bookings onNotify={notify} />}
-          {displayedNav === 'payouts' && <Payouts onSessionInvalid={onSignOut} />}
+          {displayedNav === 'bookings' && (
+            <Bookings
+              onNotify={notify}
+              activeOnly={activeBookingsOnly}
+              onClearActiveFilter={() => setActiveBookingsOnly(false)}
+            />
+          )}
+          {displayedNav === 'payouts' && (
+            <Payouts
+              onSessionInvalid={onSignOut}
+              onNotify={notify}
+              focusTarget={payoutFocus}
+              onFocusComplete={clearPayoutFocus}
+            />
+          )}
           {displayedNav === 'receptionists' && (
             <Receptionists
               staffAccounts={staffAccounts}

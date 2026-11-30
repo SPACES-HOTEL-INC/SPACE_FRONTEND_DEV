@@ -3,13 +3,27 @@ import { Search, ChevronDown, LogIn, LogOut, CalendarRange, Inbox, MessageSquare
 import { cn } from '../../lib/ui'
 import { BOOKING_STATUSES } from '../../data/mockData'
 import type { Booking, BookingStatus } from '../../types'
-import { checkInBooking, fetchHostBookings } from '../../lib/api'
+import { checkInBooking, checkOutBooking, fetchHostBookings } from '../../lib/api'
 import { mapHostBookingToBooking } from '../../lib/transforms'
 import CustomSelect from '../ui/CustomSelect'
 import BookingTimeline from './BookingTimeline'
 
 interface BookingsProps {
   onNotify: (title: string, message: string) => void
+  activeOnly?: boolean
+  onClearActiveFilter?: () => void
+}
+
+const ACTIVE_BOOKING_STATUSES = new Set(['pending', 'confirmed', 'checked_in'])
+
+function isCheckoutDue(checkOutDate?: string) {
+  if (!checkOutDate) return false
+  const checkoutDay = new Date(`${checkOutDate.slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(checkoutDay.getTime())) return false
+
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return checkoutDay <= today
 }
 
 // Visual style per booking status.
@@ -57,12 +71,12 @@ function StatusBadge({
  *
  * State flow:
  *  • `rows` holds every booking; `query` + `status` derive the filtered list.
- *  • Inline actions transition a single row: Confirmed → Checked-In → Completed.
+ *  • Check-in and check-out actions are persisted through the bookings API.
  *  • `openRequest` tracks which guest's special-request popover is open
  *    (click the message badge to toggle; click again / elsewhere to close).
  *  • BookingTimeline (static) renders the weekly availability matrix below.
  */
-export default function Bookings({ onNotify }: BookingsProps) {
+export default function Bookings({ onNotify, activeOnly = false, onClearActiveFilter }: BookingsProps) {
   const [rows, setRows] = useState<Booking[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -109,6 +123,9 @@ export default function Bookings({ onNotify }: BookingsProps) {
   const [spcCode, setSpcCode] = useState('')
   const [checkInError, setCheckInError] = useState('')
   const [isCheckingIn, setIsCheckingIn] = useState(false)
+  const [checkOutTarget, setCheckOutTarget] = useState<Booking | null>(null)
+  const [checkOutError, setCheckOutError] = useState('')
+  const [isCheckingOut, setIsCheckingOut] = useState(false)
 
   const filtered = useMemo(() => {
     return rows.filter((r) => {
@@ -117,19 +134,28 @@ export default function Bookings({ onNotify }: BookingsProps) {
       const code = (r.spcCode || '').toLowerCase()
       const bookingStatus = String(r.status || '').toLowerCase().replace(/-/g, '_')
       const statusMatches =
-        status === 'All' ||
-        bookingStatus === String(status).toLowerCase().replace(/-/g, '_')
+        (status === 'All' ||
+          bookingStatus === String(status).toLowerCase().replace(/-/g, '_')) &&
+        (!activeOnly || ACTIVE_BOOKING_STATUSES.has(bookingStatus))
       return (!q || guest.includes(q) || code.includes(q) || bookingStatus.includes(q)) && statusMatches
     })
-  }, [rows, query, status])
-
-  const setRowStatus = (id: string, next: BookingStatus) =>
-    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: next } : r)))
+  }, [rows, query, status, activeOnly])
 
   const openCheckIn = (booking: Booking) => {
     setCheckInTarget(booking)
-    setSpcCode(booking.spcCode || '')
+    setSpcCode('')
     setCheckInError('')
+  }
+
+  const refreshBookings = async () => {
+    try {
+      const items = await fetchHostBookings()
+      setRows(items.map(mapHostBookingToBooking))
+      setError(null)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      setError(message)
+    }
   }
 
   const handleCheckIn = async (event: React.FormEvent) => {
@@ -139,40 +165,66 @@ export default function Bookings({ onNotify }: BookingsProps) {
     setIsCheckingIn(true)
     setCheckInError('')
     try {
-      const result = await checkInBooking(checkInTarget.id, spcCode.trim())
-      const checkedInAt =
-        result?.checked_in_at || result?.booking?.checked_in_at || new Date().toISOString()
-      setRows((previous) =>
-        previous.map((booking) =>
-          booking.id === checkInTarget.id
-            ? { ...booking, status: 'Checked-In', checkedInAt }
-            : booking,
-        ),
-      )
-      onNotify('Guest checked in', `${checkInTarget.guest} is now Checked-In`)
-      setCheckInTarget(null)
+      await checkInBooking(checkInTarget.id, spcCode.trim().toUpperCase())
     } catch (error) {
       setCheckInError(error instanceof Error ? error.message : 'Unable to check in this guest.')
-    } finally {
       setIsCheckingIn(false)
+      return
     }
+
+    const guestName = checkInTarget.guest
+    setCheckInTarget(null)
+    setSpcCode('')
+    onNotify('Guest checked in successfully', `${guestName} is now Checked In`)
+    setIsCheckingIn(false)
+    await refreshBookings()
   }
-  const handleCheckOut = (b: Booking) => {
-    setRowStatus(b.id, 'Completed')
-    onNotify('Guest checked out', `${b.guest}'s stay is now Completed`)
+
+  const handleCheckOut = async () => {
+    if (!checkOutTarget) return
+
+    setIsCheckingOut(true)
+    setCheckOutError('')
+    try {
+      await checkOutBooking(checkOutTarget.id)
+    } catch (error) {
+      setCheckOutError(error instanceof Error ? error.message : 'Unable to check out this guest.')
+      setIsCheckingOut(false)
+      return
+    }
+
+    const guestName = checkOutTarget.guest
+    setCheckOutTarget(null)
+    onNotify('Guest checked out', `${guestName}'s stay is now Completed`)
+    setIsCheckingOut(false)
+    await refreshBookings()
   }
 
   return (
     <section data-testid="bookings-panel">
       {/* Header */}
       <div className="mb-6">
-        <h2 className="text-xl font-extrabold tracking-tight text-ink sm:text-2xl">Bookings</h2>
-        <p className="mt-1 text-sm text-slate-500">Reservation ledger across all room types</p>
+        <h2 className="text-xl font-extrabold tracking-tight text-ink sm:text-2xl">
+          {activeOnly ? 'Active Bookings' : 'Bookings'}
+        </h2>
+        <p className="mt-1 text-sm text-slate-500">
+          {activeOnly ? 'Showing pending, confirmed, and checked-in bookings.' : 'Reservation ledger across all room types'}
+        </p>
       </div>
 
       <div className="rounded-2xl border border-line bg-white shadow-card">
         {/* Search & filter bar */}
         <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          {activeOnly && (
+            <button
+              type="button"
+              onClick={onClearActiveFilter}
+              className="inline-flex min-h-9 w-fit items-center rounded-full border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:border-brand-300 hover:bg-brand-100"
+              data-testid="show-all-bookings"
+            >
+              Show All Bookings
+            </button>
+          )}
           <div className="relative flex-1 sm:max-w-xs">
             {/* WCAG 3.3.2 accessible label for screen readers */}
             <label htmlFor="guest-search" className="sr-only">
@@ -283,7 +335,7 @@ export default function Bookings({ onNotify }: BookingsProps) {
                   </div>
                   <p className="text-xs text-slate-500">{b.guestEmail || 'Guest email unavailable'}</p>
                   <p className="text-xs text-slate-500">
-                    {b.partySize ?? '—'} guests · SPC {b.spcCode || '—'}
+                    {b.partySize ?? '—'} guests
                   </p>
                 </div>
               </div>
@@ -318,26 +370,38 @@ export default function Bookings({ onNotify }: BookingsProps) {
 
               {/* Action */}
               <div className="lg:text-right">
-                {(b.status === 'Confirmed' || b.paymentStatus?.toLowerCase() === 'paid') && !b.checkedInAt && (
+                {['confirmed', 'paid'].includes(String(b.status).toLowerCase().replace(/-/g, '_')) && !b.checkedInAt && (
                   <button
                     onClick={() => openCheckIn(b)}
                     className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-200 hover:bg-brand-700 focus:outline-none focus:ring-4 focus:ring-brand-600/25 active:scale-[0.98] lg:w-auto"
                     data-testid={`booking-checkin-button-${b.id}`}
                   >
-                    <LogIn className="h-4 w-4" /> Check In Guest
+                    <LogIn className="h-4 w-4" /> Check In
                   </button>
                 )}
-                {b.status === 'Checked-In' && (
+                {(String(b.status).toLowerCase().replace(/-/g, '_') === 'checked_in' || Boolean(b.checkedInAt)) &&
+                  !['completed', 'checked_out', 'cancelled'].includes(String(b.status).toLowerCase().replace(/-/g, '_')) && (
                   <button
-                    onClick={() => handleCheckOut(b)}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-brand-600 bg-white px-4 py-2.5 text-sm font-semibold text-brand-700 transition-all duration-200 hover:bg-brand-50 focus:outline-none focus:ring-4 focus:ring-brand-600/20 active:scale-[0.98] lg:w-auto"
+                    onClick={() => {
+                      setCheckOutTarget(b)
+                      setCheckOutError('')
+                    }}
+                    className={cn(
+                      'inline-flex w-full items-center justify-center gap-1.5 rounded-lg border px-4 py-2.5 text-sm font-semibold transition-all duration-200 focus:outline-none focus:ring-4 active:scale-[0.98] lg:w-auto',
+                      isCheckoutDue(b.checkOutDate)
+                        ? 'border-amber-500 bg-amber-500 text-white hover:bg-amber-600 focus:ring-amber-500/25'
+                        : 'border-brand-600 bg-white text-brand-700 hover:bg-brand-50 focus:ring-brand-600/20',
+                    )}
                     data-testid={`booking-checkout-button-${b.id}`}
                   >
                     <LogOut className="h-4 w-4" /> Check Out
                   </button>
                 )}
-                {b.status !== 'Confirmed' && b.status !== 'Checked-In' && (
-                  <span className="hidden text-sm text-slate-300 lg:inline">—</span>
+                {String(b.status).toLowerCase() === 'pending' && (
+                  <span className="text-xs font-medium text-slate-400">Awaiting Payment</span>
+                )}
+                {['completed', 'checked_out', 'cancelled'].includes(String(b.status).toLowerCase().replace(/-/g, '_')) && (
+                  <span className="text-sm text-slate-300">—</span>
                 )}
               </div>
             </div>
@@ -368,6 +432,12 @@ export default function Bookings({ onNotify }: BookingsProps) {
               <div>
                 <h3 id="check-in-title" className="text-lg font-bold text-ink">Check In Guest</h3>
                 <p className="mt-1 text-sm text-slate-500">{checkInTarget.guest}</p>
+                <p className="mt-1 text-sm text-slate-600">
+                  {checkInTarget.roomType || 'Room unavailable'} · {checkInTarget.propertyName || 'Property unavailable'}
+                </p>
+                <p className="mt-1 text-sm text-slate-600">
+                  {checkInTarget.checkIn || '—'} → {checkInTarget.checkOut || '—'}
+                </p>
               </div>
               <button
                 type="button"
@@ -381,16 +451,17 @@ export default function Bookings({ onNotify }: BookingsProps) {
             </div>
             <form onSubmit={handleCheckIn} className="mt-5 space-y-4">
               <label htmlFor="check-in-spc-code" className="block text-sm font-semibold text-slate-700">
-                Confirm booking SPC code
+                Guest SPC code
               </label>
               <input
                 id="check-in-spc-code"
                 autoFocus
                 required
+                autoComplete="off"
                 value={spcCode}
                 onChange={(event) => setSpcCode(event.target.value)}
                 className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm text-ink focus-ring"
-                placeholder="Enter SPC code"
+                placeholder="Enter the code presented by the guest"
               />
               {checkInError && (
                 <p className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-700" role="alert">
@@ -406,6 +477,47 @@ export default function Bookings({ onNotify }: BookingsProps) {
                 {isCheckingIn ? 'Checking in…' : 'Confirm Check-In'}
               </button>
             </form>
+          </section>
+        </div>
+      )}
+
+      {checkOutTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="presentation">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="check-out-title"
+            className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-card-lg"
+          >
+            <h3 id="check-out-title" className="text-lg font-bold text-ink">Confirm guest check-out</h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Confirm guest check-out and mark stay as Completed?
+            </p>
+            <p className="mt-2 text-sm font-semibold text-ink">{checkOutTarget.guest}</p>
+            {checkOutError && (
+              <p className="mt-4 rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-700" role="alert">
+                {checkOutError}
+              </p>
+            )}
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setCheckOutTarget(null)}
+                disabled={isCheckingOut}
+                className="rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCheckOut()}
+                disabled={isCheckingOut}
+                className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isCheckingOut && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isCheckingOut ? 'Checking out…' : 'Confirm Check-Out'}
+              </button>
+            </div>
           </section>
         </div>
       )}

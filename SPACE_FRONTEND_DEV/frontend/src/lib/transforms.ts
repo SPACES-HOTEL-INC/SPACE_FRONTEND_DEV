@@ -31,9 +31,12 @@ function formatDate(iso?: string) {
 
 export function mapHostBookingToBooking(h: HostBooking): Booking {
   const statusKey = (h.status || '').toLowerCase().replace(/-/g, '_')
-  const status: BookingStatus = h.checked_in_at
-    ? 'Checked-In'
-    : statusMap[statusKey] || 'Pending'
+  const status: BookingStatus =
+    statusKey === 'completed' || statusKey === 'checked_out' || statusKey === 'cancelled' || statusKey === 'no_show'
+      ? statusMap[statusKey]
+      : h.checked_in_at
+        ? 'Checked-In'
+        : statusMap[statusKey] || 'Pending'
 
   return {
     id: h.id,
@@ -47,6 +50,7 @@ export function mapHostBookingToBooking(h: HostBooking): Booking {
     roomType: h.room_title || '',
     checkIn: formatDate(h.check_in_date),
     checkOut: formatDate(h.check_out_date),
+    checkOutDate: h.check_out_date,
     nights: h.num_nights || 0,
     partySize: h.num_guests,
     amount: h.total_price || 0,

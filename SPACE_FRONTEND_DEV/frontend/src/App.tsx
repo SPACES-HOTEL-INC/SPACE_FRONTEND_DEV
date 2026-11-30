@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import OtpVerification from './components/auth/OtpVerification'
@@ -6,6 +6,7 @@ import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import Dashboard from './pages/Dashboard'
 import type { Session } from './types'
+import { clearAuthTokens, SESSION_EXPIRED_EVENT } from './lib/api'
 
 // Extended page type to include 'otp'
 type Page = 'login' | 'signup' | 'otp' | 'forgot-password' | 'reset-password' | 'dashboard'
@@ -33,6 +34,29 @@ function App() {
   const [page, setPage] = useState<Page>(() => (session ? 'dashboard' : 'login'))
   const [resetToken, setResetToken] = useState('')
   const [otpEmail, setOtpEmail] = useState('')
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState('')
+
+  useEffect(() => {
+    const handleSessionExpired = (event: Event) => {
+      const { message } = (event as CustomEvent<{ message?: string }>).detail || {}
+      clearAuthTokens()
+      for (const storage of [window.localStorage, window.sessionStorage]) {
+        storage.removeItem(SESSION_STORAGE_KEY)
+      }
+      setSession(null)
+      setPage('login')
+      setSessionExpiredNotice(message || '')
+    }
+
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
+  }, [])
+
+  useEffect(() => {
+    if (!sessionExpiredNotice) return
+    const timeout = window.setTimeout(() => setSessionExpiredNotice(''), 3500)
+    return () => window.clearTimeout(timeout)
+  }, [sessionExpiredNotice])
 
   const handleAuthenticated = (nextSession: Session, remember = true) => {
     try {
@@ -50,9 +74,8 @@ function App() {
   const handleSignOut = () => {
     for (const storage of [window.localStorage, window.sessionStorage]) {
       storage.removeItem(SESSION_STORAGE_KEY)
-      storage.removeItem('token')
-      storage.removeItem('access_token')
     }
+    clearAuthTokens()
     setSession(null)
     setPage('login')
   }
@@ -128,6 +151,14 @@ function App() {
           onNavigateSignup={() => setPage('signup')}
           onNavigateForgotPassword={() => setPage('forgot-password')}
         />
+      )}
+      {sessionExpiredNotice && (
+        <div
+          role="alert"
+          className="fixed left-1/2 top-4 z-[100] -translate-x-1/2 rounded-xl border border-amber-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 shadow-card-lg"
+        >
+          {sessionExpiredNotice}
+        </div>
       )}
     </div>
   )
