@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { X, UploadCloud, Check, Plus, Loader2, Building2, Waves, BedDouble, CalendarCheck, MapPin } from 'lucide-react'
 import { cn, labelClass, inputClass } from '../../lib/ui'
-import { ApiError, fetchWithAuth } from '../../lib/api'
+import { API_BASE_URL, fetchWithAuth } from '../../lib/api'
 import { AMENITY_CATEGORIES } from '../../data/mockData'
 import CustomSelect, { type SelectOption } from '../ui/CustomSelect'
 
@@ -186,7 +186,7 @@ useEffect(() => {
         return
       }
 
-      const createdProperty = await fetchWithAuth('/api/v1/properties/', {
+      const createdProperty = await fetchWithAuth(`${API_BASE_URL}/api/v1/properties/`, {
         method: 'POST',
         body: formData,
       })
@@ -201,18 +201,8 @@ useEffect(() => {
 
       onSave(formattedProperty)
       onClose()
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 405) {
-        setErrorMessage(
-          'Property creation is unavailable because the configured API rejected POST /api/v1/properties/. Please contact support.',
-        )
-      } else {
-        setErrorMessage(
-          error instanceof Error
-            ? error.message
-            : 'An unexpected error occurred while creating the property.',
-        )
-      }
+    } catch (err: any) {
+      setErrorMessage(err.message || 'An unexpected error occurred while creating the property.')
     } finally {
       setIsSubmitting(false)
     }

@@ -75,7 +75,6 @@ export default function Payouts({
   })
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [payoutSettingsNotice, setPayoutSettingsNotice] = useState<string | null>(null)
   const [highlightedTarget, setHighlightedTarget] = useState<typeof focusTarget>(null)
   const [isWithdrawalOpen, setIsWithdrawalOpen] = useState(false)
   const [withdrawalAmount, setWithdrawalAmount] = useState('')
@@ -114,15 +113,6 @@ export default function Payouts({
         }
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) onSessionInvalid()
-        else if (error instanceof ApiError && error.status === 404) {
-          setPayoutSettingsNotice(
-            'Payout settings are not available from the server yet. Saved bank details are loaded from this browser only.',
-          )
-        } else {
-          setPayoutSettingsNotice(
-            'Saved payout details could not be loaded from the server. Details saved in this browser remain available.',
-          )
-        }
       }
 
       if (!isMounted || !savedDetails) return
@@ -339,12 +329,6 @@ export default function Payouts({
           <p>{errorMessage}</p>
         </div>
       )}
-      {payoutSettingsNotice && (
-        <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800" role="status">
-          {payoutSettingsNotice}
-        </p>
-      )}
-
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {metrics.map(({ id, label, value, icon: Icon }) => (
           <div
