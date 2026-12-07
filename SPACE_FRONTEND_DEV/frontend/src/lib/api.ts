@@ -65,10 +65,10 @@ export function clearAuthTokens(): void {
   }
 }
 
-// Production requests use the Vercel same-origin rewrite; development calls Railway directly.
-export const API_BASE_URL = (import.meta.env.PROD
-  ? ''
-  : import.meta.env.VITE_API_BASE_URL || 'https://backend-production-0623a.up.railway.app'
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_URL ||
+  'https://backend-production-0623a.up.railway.app'
 ).replace(/\/+$/, '')
 
 export class ApiError extends Error {
