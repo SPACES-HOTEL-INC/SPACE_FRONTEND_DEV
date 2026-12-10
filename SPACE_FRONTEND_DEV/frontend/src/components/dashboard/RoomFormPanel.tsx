@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { X, UploadCloud, Check, Plus, Loader2, Building2 } from 'lucide-react'
 import { cn, labelClass } from '../../lib/ui'
-import { API_BASE_URL, fetchWithAuth } from '../../lib/api'
+import { API_BASE_URL, fetchWithAuth, normalizeImageUrls } from '../../lib/api'
 import { AMENITY_CATEGORIES, CURRENCIES, CAPACITY_OPTIONS } from '../../data/mockData'
 import type { RoomType } from '../../types'
 import CustomSelect from '../ui/CustomSelect'
@@ -16,6 +16,20 @@ interface RoomFormPanelProps {
   onClose: () => void
   onSave: (room: RoomType) => void
   propertyId?: string
+}
+
+function getPropertyItems(data: any): any[] {
+  if (Array.isArray(data)) return data
+  if (!data || typeof data !== 'object') {
+    throw new Error('The server returned an unexpected response while loading properties.')
+  }
+
+  for (const key of ['properties', 'items', 'results']) {
+    if (Array.isArray(data[key])) return data[key]
+  }
+
+  if (data.data && typeof data.data === 'object') return getPropertyItems(data.data)
+  throw new Error('The server returned an unexpected response while loading properties.')
 }
 
 const MIN_IMAGES = 3
@@ -40,7 +54,7 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
   const [description, setDescription] = useState('')
   const [price, setPrice] = useState('')
   const [currency, setCurrency] = useState('₦')
-  const [inventory, setInventory] = useState('')
+  const [inventory, setInventory] = useState('1')
   const [capacity, setCapacity] = useState('2')
   const [amenities, setAmenities] = useState<string[]>([])
 
@@ -67,9 +81,7 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
     try {
       const data = await fetchWithAuth(`${API_BASE_URL}/api/v1/properties/mine`)
 
-      const rawList = Array.isArray(data)
-        ? data
-        : data.properties || data.items || data.data || []
+      const rawList = getPropertyItems(data)
 
       const items: PropertyOption[] = rawList.map((p: any) => ({
         id: String(p.id ?? p._id ?? ''),
@@ -99,7 +111,7 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
       setDescription('')
       setPrice('')
       setCurrency('₦')
-      setInventory('')
+      setInventory('1')
       setCapacity('2')
       setAmenities([])
       previewUrls.forEach((url) => URL.revokeObjectURL(url))
@@ -133,12 +145,34 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
   const toggleAmenity = (id: string) =>
     setAmenities((prev) => (prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id]))
 
-  const canPublish = files.length >= MIN_IMAGES && files.length <= MAX_IMAGES && !!selectedPropertyId && !isSubmitting
+  const canPublish = !isSubmitting && !isLoadingProperties
 
   const handleSave = async () => {
-    if (!canPublish) return
+    if (isSubmitting) return
     if (!selectedPropertyId) {
       setErrorMessage('Please select a target property for this room.')
+      return
+    }
+
+    if (!title.trim()) {
+      setErrorMessage('Enter a room type name.')
+      return
+    }
+
+    const rawPrice = Number(price.replace(/,/g, ''))
+    if (!Number.isFinite(rawPrice) || rawPrice <= 0) {
+      setErrorMessage('Enter a price per night greater than zero.')
+      return
+    }
+
+    const roomCount = Number(inventory)
+    if (!Number.isInteger(roomCount) || roomCount < 1) {
+      setErrorMessage('Enter a whole number of rooms, at least 1.')
+      return
+    }
+
+    if (files.length < MIN_IMAGES || files.length > MAX_IMAGES) {
+      setErrorMessage(`Upload between ${MIN_IMAGES} and ${MAX_IMAGES} room photos.`)
       return
     }
 
@@ -146,12 +180,12 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
     setErrorMessage(null)
 
     try {
-      const rawPrice = parseFloat(price.replace(/,/g, '')) || 0
       const formData = new FormData()
 
-      formData.append('title', title.trim() || 'Untitled Room')
+      formData.append('title', title.trim())
       formData.append('description', description.trim() || 'No description provided.')
       formData.append('price_per_night', String(rawPrice))
+      formData.append('inventory', String(roomCount))
       formData.append('property_id', selectedPropertyId)
 
       files.forEach((file) => {
@@ -163,17 +197,21 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
         body: formData,
       })
 
+      if (!createdRoom || typeof createdRoom !== 'object' || !(createdRoom.id || createdRoom._id)) {
+        throw new Error('The room was not returned with an ID. Refresh the room inventory and try again.')
+      }
+
       const roomFormatted: RoomType = {
-        id: String(createdRoom.id || `room-${Date.now()}`),
-        title: createdRoom.title || createdRoom.name || title.trim() || 'Untitled Room',
+        id: String(createdRoom.id || createdRoom._id),
+        title: createdRoom.title || createdRoom.name || title.trim(),
         description: createdRoom.description || description.trim() || 'No description provided.',
         price: Number(createdRoom.price ?? createdRoom.price_per_night ?? rawPrice),
-        currency: currency,
-        inventory: Number(inventory) || 1,
-        capacity: Number(capacity) || 2,
-        amenities: amenities,
-        images: Array.isArray(createdRoom.images) ? createdRoom.images : [],
-        status: 'available',
+        currency: createdRoom.currency || '₦',
+        inventory: Number(createdRoom.inventory ?? roomCount),
+        capacity: Number(createdRoom.capacity ?? 2),
+        amenities: Array.isArray(createdRoom.amenities) ? createdRoom.amenities : [],
+        images: normalizeImageUrls(createdRoom.images, createdRoom.image_url, createdRoom.cover_image, createdRoom.photos, createdRoom.media),
+        status: createdRoom.status === 'maintenance' || createdRoom.is_available === false ? 'maintenance' : 'available',
         propertyId: selectedPropertyId,
       }
 
@@ -219,6 +257,10 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
             </div>
           )}
 
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+            The room upload API saves the name, description, nightly price, inventory, property, and photos. It does not currently save currency, capacity, or amenities.
+          </div>
+
           {/* Property Selection Dropdown */}
           {!propertyId && (
             <div>
@@ -247,7 +289,7 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
 
           {/* Room Title */}
           <div>
-            <label htmlFor="room-title" className={labelClass}>Room Title</label>
+            <label htmlFor="room-title" className={labelClass}>Room Title *</label>
             <input
               id="room-title"
               value={title}
@@ -273,7 +315,7 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
           {/* Pricing & Inventory */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="room-price" className={labelClass}>Pricing (per night)</label>
+              <label htmlFor="room-price" className={labelClass}>Pricing (per night) *</label>
               <div className="relative z-20 flex h-14 w-full items-center rounded-2xl border border-line bg-white focus-within:border-brand-600 focus-within:ring-1 focus-within:ring-brand-600">
                 <div className="relative h-full w-28 shrink-0 border-r border-line">
                   <CustomSelect
@@ -298,11 +340,11 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
             </div>
 
             <div>
-              <label htmlFor="room-inventory" className={labelClass}>Total Physical Inventory</label>
+              <label htmlFor="room-inventory" className={labelClass}>Total Physical Inventory *</label>
               <input
                 id="room-inventory"
                 type="number"
-                min="0"
+                min="1"
                 value={inventory}
                 onChange={(e) => setInventory(e.target.value)}
                 placeholder="e.g. 10"
@@ -389,7 +431,7 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
               <p className="text-sm font-semibold text-ink">
                 {files.length >= MAX_IMAGES ? 'Maximum 7 images reached' : 'Click to select photos'}
               </p>
-              <p className="text-xs text-slate-500">3 to 7 images required</p>
+              <p className="text-xs text-slate-500">{MIN_IMAGES} to {MAX_IMAGES} images required by the server</p>
             </button>
 
             {previewUrls.length > 0 && (
