@@ -66,18 +66,26 @@ export function clearAuthTokens(): void {
 }
 
 const DEFAULT_API_URL = 'https://backend.spaceaeon.online'
-const configuredApiUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL
+const configuredApiUrl = import.meta.env.VITE_API_URL
 
-// Production requests use the Vercel same-origin rewrite; development calls the backend directly.
-export const API_BASE_URL = (import.meta.env.PROD
-  ? ''
-  : configuredApiUrl || DEFAULT_API_URL
-).replace(/\/+$/, '')
-const API_ASSET_BASE_URL = (configuredApiUrl || DEFAULT_API_URL).replace(/\/+$/, '')
+export const API_BASE_URL = (configuredApiUrl || DEFAULT_API_URL).replace(/\/+$/, '')
+const API_ASSET_BASE_URL = API_BASE_URL
 
 export function normalizeImageUrls(...sources: unknown[]): string[] {
   const imageUrls = new Set<string>()
-  const urlKeys = ['url', 'image_url', 'imageUrl', 'src', 'path', 'file_url', 'fileUrl']
+  const urlKeys = [
+    'url',
+    'image_url',
+    'imageUrl',
+    'cover_image',
+    'coverImage',
+    'thumbnail',
+    'image',
+    'src',
+    'path',
+    'file_url',
+    'fileUrl',
+  ]
   const collectionKeys = ['images', 'photos', 'media', 'files', 'data']
 
   const addImage = (value: unknown, depth = 0): void => {
@@ -190,12 +198,24 @@ async function refreshAccessToken(refreshToken: string): Promise<string> {
 }
 
 async function parseApiResponse(response: Response) {
+  const contentType = response.headers.get('content-type') || ''
+  const isJson = contentType.includes('application/json') || contentType.includes('+json')
+
   if (!response.ok) {
+    const responseText = await response.text()
+    if (isHtmlResponse(contentType, responseText)) {
+      throw new ApiError(
+        'The API returned an HTML page instead of JSON. Check that VITE_API_URL points to the backend.',
+        response.status,
+      )
+    }
     let body: any = {}
-    try {
-      body = await response.json()
-    } catch (_e) {
-      // ignore parse errors
+    if (isJson && responseText) {
+      try {
+        body = JSON.parse(responseText)
+      } catch {
+        throw new ApiError('The API returned invalid JSON.', response.status)
+      }
     }
 
     if (response.status === 401) {
@@ -226,12 +246,29 @@ async function parseApiResponse(response: Response) {
     throw new ApiError(message, response.status)
   }
 
-  const contentType = response.headers.get('content-type') || ''
-  if (contentType.includes('application/json')) {
-    return response.json()
+  if (response.status === 204) return ''
+
+  const responseText = await response.text()
+  if (isJson) {
+    try {
+      return JSON.parse(responseText)
+    } catch {
+      throw new ApiError('The API returned invalid JSON.', response.status)
+    }
   }
 
-  return response.text()
+  if (isHtmlResponse(contentType, responseText)) {
+    throw new ApiError(
+      'The API returned an HTML page instead of JSON. Check that VITE_API_URL points to the backend.',
+      response.status,
+    )
+  }
+
+  return responseText
+}
+
+function isHtmlResponse(contentType: string, responseText: string): boolean {
+  return contentType.includes('text/html') || /^\s*<!doctype\s+html|^\s*<html[\s>]/i.test(responseText)
 }
 
 export async function fetchWithAuth(input: RequestInfo | URL, init?: RequestInit) {
@@ -266,6 +303,26 @@ export async function fetchWithAuth(input: RequestInfo | URL, init?: RequestInit
   }
 
   return parseApiResponse(response)
+}
+
+export async function getRoomsByProperty(propertyId: string): Promise<unknown> {
+  return fetchWithAuth(
+    `/api/v1/rooms/?property_id=${encodeURIComponent(propertyId)}`,
+  )
+}
+
+export async function createProperty(formData: FormData): Promise<unknown> {
+  return fetchWithAuth('/api/v1/properties/', {
+    method: 'POST',
+    body: formData,
+  })
+}
+
+export async function createRoom(formData: FormData): Promise<unknown> {
+  return fetchWithAuth('/api/v1/rooms/upload', {
+    method: 'POST',
+    body: formData,
+  })
 }
 
 export interface CreateReceptionistPayload {

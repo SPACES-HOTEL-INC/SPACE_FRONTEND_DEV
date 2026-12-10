@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { X, UploadCloud, Check, Plus, Loader2, Building2 } from 'lucide-react'
 import { cn, labelClass } from '../../lib/ui'
-import { API_BASE_URL, fetchWithAuth, normalizeImageUrls } from '../../lib/api'
+import { createRoom, fetchWithAuth, normalizeImageUrls } from '../../lib/api'
 import { AMENITY_CATEGORIES, CURRENCIES, CAPACITY_OPTIONS } from '../../data/mockData'
 import type { RoomType } from '../../types'
 import CustomSelect from '../ui/CustomSelect'
@@ -79,7 +79,7 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
   const fetchHostProperties = async () => {
     setIsLoadingProperties(true)
     try {
-      const data = await fetchWithAuth(`${API_BASE_URL}/api/v1/properties/mine`)
+      const data = await fetchWithAuth('/api/v1/properties/mine')
 
       const rawList = getPropertyItems(data)
 
@@ -192,10 +192,7 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
         formData.append('images', file)
       })
 
-      const createdRoom = await fetchWithAuth(`${API_BASE_URL}/api/v1/rooms/upload`, {
-        method: 'POST',
-        body: formData,
-      })
+      const createdRoom = await createRoom(formData) as Record<string, any>
 
       if (!createdRoom || typeof createdRoom !== 'object' || !(createdRoom.id || createdRoom._id)) {
         throw new Error('The room was not returned with an ID. Refresh the room inventory and try again.')

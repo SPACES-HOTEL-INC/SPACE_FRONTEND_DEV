@@ -6,7 +6,7 @@ import RoomImageCarousel from './RoomImageCarousel'
 import FacilitiesModal from './FacilitiesModal'
 import PropertyFormModal from './PropertyFormModal'
 import CustomSelect from '../ui/CustomSelect'
-import { API_BASE_URL, fetchWithAuth, normalizeImageUrls } from '../../lib/api'
+import { fetchWithAuth, getRoomsByProperty, normalizeImageUrls } from '../../lib/api'
 
 interface Property {
   id: string
@@ -14,6 +14,7 @@ interface Property {
   propertyType: string
   starRating: number
   address: string
+  city?: string
   images: string[]
 }
 
@@ -59,6 +60,13 @@ export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsP
 
   const activeProperty = properties.find((p) => p.id === activePropertyId) || properties[0]
   const activeRooms = rooms.filter((r) => r.propertyId === activePropertyId)
+  const propertyImage = activeProperty?.images[0] || activeRooms
+    .flatMap((room) => room.images || [])
+    .find(Boolean)
+  const displayedRating = activeProperty?.starRating || 0
+  const displayedAddress = activeProperty
+    ? [activeProperty.address, activeProperty.city].filter(Boolean).join(', ')
+    : ''
 
   useEffect(() => {
     let isMounted = true
@@ -68,15 +76,23 @@ export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsP
       setPropertiesError(null)
 
       try {
-        const data = await fetchWithAuth(`${API_BASE_URL}/api/v1/properties/mine`)
+        const data = await fetchWithAuth('/api/v1/properties/mine')
         const items = getResponseItems(data, ['properties', 'items', 'results'], 'properties')
         const nextProperties: Property[] = items.map((p: any) => ({
           id: String(p.id ?? p._id ?? ''),
           name: p.hotel_name || p.name || p.title || 'Untitled property',
           propertyType: String(p.property_type || 'Hotel'),
-          starRating: Number(p.avg_rating || p.star_rating || 5),
+          starRating: Number(p.avg_rating ?? p.star_rating ?? 0),
           address: p.address || 'No address provided',
-          images: normalizeImageUrls(p.images, p.image_url, p.cover_image, p.photos, p.media),
+          city: p.city || undefined,
+          images: normalizeImageUrls(
+            p.images,
+            p.cover_image,
+            p.image_url,
+            p.thumbnail,
+            p.photos,
+            p.media,
+          ),
         })).filter((p) => p.id)
 
         if (!isMounted) return
@@ -111,7 +127,7 @@ export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsP
       setRoomsError(null)
 
       try {
-        const data = await fetchWithAuth(`${API_BASE_URL}/api/v1/rooms/?property_id=${encodeURIComponent(activePropertyId)}`)
+        const data = await getRoomsByProperty(activePropertyId)
         const nextRooms = getResponseItems(data, ['rooms', 'items', 'results'], 'room inventory')
 
         if (!isMounted) return
@@ -232,13 +248,13 @@ export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsP
 
       {/* Grid Content Layout Headers */}
       {activeProperty && (
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 pb-5">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex items-center gap-4">
-            <div className="grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">
-              {activeProperty.images.length > 0 ? (
+            <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-100 bg-slate-100 shadow-sm">
+              {propertyImage ? (
                 <img
                   key={activeProperty.id}
-                  src={activeProperty.images[0]}
+                  src={propertyImage}
                   alt={`${activeProperty.name} property`}
                   className="h-full w-full object-cover"
                   onError={(event) => {
@@ -257,14 +273,22 @@ export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsP
                 <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
                   {activeProperty.name}
                 </h2>
-                <div className="flex items-center text-amber-400">
-                  {Array.from({ length: activeProperty.starRating }).map((_, i) => (
+                <div className="flex items-center gap-1 text-amber-400">
+                  {Array.from({ length: Math.min(5, Math.max(0, Math.round(displayedRating))) }).map((_, i) => (
                     <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
                   ))}
+                  <span className="text-xs font-semibold text-slate-500">
+                    {displayedRating > 0 ? displayedRating.toFixed(1) : 'New'}
+                  </span>
                 </div>
               </div>
               <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
-                <MapPin className="h-4 w-4 text-slate-400" /> {activeProperty.address}
+                <MapPin className="h-4 w-4 shrink-0 text-slate-400" /> {displayedAddress}
+              </p>
+              <p className="mt-1 text-xs font-medium text-slate-500">
+                {activeRooms.length} room {activeRooms.length === 1 ? 'type' : 'types'}
+                {' · '}
+                {activeRooms.reduce((total, room) => total + (room.inventory || 0), 0)} total units
               </p>
             </div>
           </div>

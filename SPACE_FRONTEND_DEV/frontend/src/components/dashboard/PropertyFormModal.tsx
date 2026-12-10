@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { X, UploadCloud, Check, Plus, Loader2, Building2, Waves, BedDouble, CalendarCheck, MapPin } from 'lucide-react'
 import { cn, labelClass, inputClass } from '../../lib/ui'
-import { API_BASE_URL, fetchWithAuth, normalizeImageUrls } from '../../lib/api'
+import { createProperty, normalizeImageUrls } from '../../lib/api'
 import { AMENITY_CATEGORIES } from '../../data/mockData'
 import CustomSelect, { type SelectOption } from '../ui/CustomSelect'
 
@@ -36,6 +36,14 @@ interface PropertyFormModalProps {
 }
 
 const MAX_IMAGES = 5
+const PROPERTY_TYPE_API_VALUES: Record<string, string> = {
+  Hotel: 'hotel',
+  Resort: 'resort',
+  Shortlet: 'apartment/shortlet',
+  Apartment: 'apartment/shortlet',
+  'Event Spaces': 'event_spaces',
+  Villa: 'villa',
+}
 
 const PROPERTY_TYPES: SelectOption<string>[] = [
   { label: 'Hotel', value: 'Hotel', icon: <Building2 className="h-4 w-4" />, group: 'Hotels & Resorts' },
@@ -154,7 +162,7 @@ useEffect(() => {
     try {
       const formData = new FormData()
       formData.append('name', name.trim())
-      formData.append('property_type', propertyType)
+      formData.append('property_type', PROPERTY_TYPE_API_VALUES[propertyType] || propertyType.toLowerCase())
       formData.append('address', address.trim())
       formData.append('city', city.trim())
       formData.append('state', state.trim())
@@ -183,10 +191,7 @@ useEffect(() => {
         return
       }
 
-      const createdProperty = await fetchWithAuth(`${API_BASE_URL}/api/v1/properties/`, {
-        method: 'POST',
-        body: formData,
-      })
+      const createdProperty = await createProperty(formData) as Record<string, any>
 
       const propertyId = createdProperty?.id ?? createdProperty?._id
       if (!propertyId) {
@@ -199,7 +204,14 @@ useEffect(() => {
         propertyType: createdProperty.property_type || propertyType,
         starRating: Number(createdProperty.avg_rating || createdProperty.star_rating || 5),
         address: createdProperty.address || address,
-        images: normalizeImageUrls(createdProperty.images, createdProperty.image_url, createdProperty.cover_image, createdProperty.photos, createdProperty.media),
+        images: normalizeImageUrls(
+          createdProperty.images,
+          createdProperty.cover_image,
+          createdProperty.image_url,
+          createdProperty.thumbnail,
+          createdProperty.photos,
+          createdProperty.media,
+        ),
       }
 
       onSave(formattedProperty)
