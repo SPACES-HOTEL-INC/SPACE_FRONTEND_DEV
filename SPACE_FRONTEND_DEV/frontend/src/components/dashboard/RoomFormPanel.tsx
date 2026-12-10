@@ -53,7 +53,7 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [price, setPrice] = useState('')
-  const [currency, setCurrency] = useState('₦')
+  const [currency, setCurrency] = useState('NGN')
   const [inventory, setInventory] = useState('1')
   const [capacity, setCapacity] = useState('2')
   const [amenities, setAmenities] = useState<string[]>([])
@@ -110,7 +110,7 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
       setTitle('')
       setDescription('')
       setPrice('')
-      setCurrency('₦')
+      setCurrency('NGN')
       setInventory('1')
       setCapacity('2')
       setAmenities([])
@@ -227,8 +227,8 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
   }))
 
   const currencyOptions = CURRENCIES.map((c) => ({
-    label: `${c.symbol} ${c.code}`,
-    value: c.symbol,
+    label: c.code,
+    value: c.code,
   }))
 
   return (
@@ -253,10 +253,6 @@ export default function RoomFormPanel({ open, onClose, onSave, propertyId }: Roo
               {errorMessage}
             </div>
           )}
-
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-            The room upload API saves the name, description, nightly price, inventory, property, and photos. It does not currently save currency, capacity, or amenities.
-          </div>
 
           {/* Property Selection Dropdown */}
           {!propertyId && (
