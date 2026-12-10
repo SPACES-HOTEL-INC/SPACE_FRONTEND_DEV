@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { X, UploadCloud, Check, Plus, Loader2, Building2, Waves, BedDouble, CalendarCheck, MapPin } from 'lucide-react'
 import { cn, labelClass, inputClass } from '../../lib/ui'
-import { API_BASE_URL, fetchWithAuth, normalizeImageUrls } from '../../lib/api'
+import { API_BASE_URL, fetchWithAuth } from '../../lib/api'
 import { AMENITY_CATEGORIES } from '../../data/mockData'
 import CustomSelect, { type SelectOption } from '../ui/CustomSelect'
 
@@ -18,7 +18,6 @@ interface EditingProperty {
   description?: string
   amenities?: string[]
   starRating?: number
-  images?: string[]
 }
 
 interface PropertyFormModalProps {
@@ -31,10 +30,10 @@ interface PropertyFormModalProps {
     propertyType: string
     starRating: number
     address: string
-    images: string[]
   }) => void
 }
 
+const MIN_IMAGES = 2
 const MAX_IMAGES = 5
 
 const PROPERTY_TYPES: SelectOption<string>[] = [
@@ -148,6 +147,11 @@ useEffect(() => {
     e.preventDefault()
     if (!canPublish) return
 
+    if (!isEditing && files.length < MIN_IMAGES) {
+      setErrorMessage(`Upload at least ${MIN_IMAGES} property images.`)
+      return
+    }
+
     setIsSubmitting(true)
     setErrorMessage(null)
 
@@ -175,7 +179,6 @@ useEffect(() => {
           propertyType: propertyType,
           starRating: editingProperty.starRating ?? 5,
           address: address.trim(),
-          images: editingProperty.images || [],
         }
 
         onSave(updatedProperty)
@@ -188,18 +191,12 @@ useEffect(() => {
         body: formData,
       })
 
-      const propertyId = createdProperty?.id ?? createdProperty?._id
-      if (!propertyId) {
-        throw new Error('The property was not returned with an ID. Refresh your properties and try again.')
-      }
-
       const formattedProperty = {
-        id: String(propertyId),
-        name: createdProperty.hotel_name || createdProperty.name || name,
+        id: createdProperty.id || `prop_${Date.now()}`,
+        name: createdProperty.name || name,
         propertyType: createdProperty.property_type || propertyType,
         starRating: Number(createdProperty.avg_rating || createdProperty.star_rating || 5),
         address: createdProperty.address || address,
-        images: normalizeImageUrls(createdProperty.images, createdProperty.image_url, createdProperty.cover_image, createdProperty.photos, createdProperty.media),
       }
 
       onSave(formattedProperty)
@@ -435,7 +432,7 @@ useEffect(() => {
 
           {/* Cover Photos */}
           <div>
-            <span className={labelClass}>Property Photos</span>
+            <span className={labelClass}>Property Photos *</span>
             <input type="file" ref={fileInputRef} multiple accept="image/*" onChange={handleFileChange} className="hidden" />
 
             <button
@@ -450,7 +447,7 @@ useEffect(() => {
               <p className="text-sm font-semibold text-ink">
                 {files.length >= MAX_IMAGES ? 'Maximum photos attached' : 'Click to add property photos'}
               </p>
-              <p className="text-xs text-slate-500">Optional: upload up to 5 images (JPEG, PNG)</p>
+              <p className="text-xs text-slate-500">Upload at least 2 images, up to 5 (JPEG, PNG)</p>
             </button>
 
             {previewUrls.length > 0 && (

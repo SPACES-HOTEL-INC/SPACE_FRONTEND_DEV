@@ -6,7 +6,7 @@ import RoomImageCarousel from './RoomImageCarousel'
 import FacilitiesModal from './FacilitiesModal'
 import PropertyFormModal from './PropertyFormModal'
 import CustomSelect from '../ui/CustomSelect'
-import { API_BASE_URL, fetchWithAuth, normalizeImageUrls } from '../../lib/api'
+import { API_BASE_URL, fetchWithAuth } from '../../lib/api'
 
 interface Property {
   id: string
@@ -14,7 +14,6 @@ interface Property {
   propertyType: string
   starRating: number
   address: string
-  images: string[]
 }
 
 interface ManageRoomsProps {
@@ -23,23 +22,6 @@ interface ManageRoomsProps {
 }
 
 const MAX_CARD_ICONS = 5
-
-function getResponseItems(data: any, keys: string[], label: string): any[] {
-  if (Array.isArray(data)) return data
-  if (!data || typeof data !== 'object') {
-    throw new Error(`The server returned an unexpected response while loading ${label}.`)
-  }
-
-  for (const key of keys) {
-    if (Array.isArray(data[key])) return data[key]
-  }
-
-  if (data.data && typeof data.data === 'object') {
-    return getResponseItems(data.data, keys, label)
-  }
-
-  throw new Error(`The server returned an unexpected response while loading ${label}.`)
-}
 
 export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsProps) {
   // Properties Ecosystem State
@@ -69,14 +51,13 @@ export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsP
 
       try {
         const data = await fetchWithAuth(`${API_BASE_URL}/api/v1/properties/mine`)
-        const items = getResponseItems(data, ['properties', 'items', 'results'], 'properties')
+        const items = Array.isArray(data) ? data : data.properties || data.items || data.data || []
         const nextProperties: Property[] = items.map((p: any) => ({
           id: String(p.id ?? p._id ?? ''),
           name: p.hotel_name || p.name || p.title || 'Untitled property',
           propertyType: String(p.property_type || 'Hotel'),
           starRating: Number(p.avg_rating || p.star_rating || 5),
           address: p.address || 'No address provided',
-          images: normalizeImageUrls(p.images, p.image_url, p.cover_image, p.photos, p.media),
         })).filter((p) => p.id)
 
         if (!isMounted) return
@@ -112,29 +93,22 @@ export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsP
 
       try {
         const data = await fetchWithAuth(`${API_BASE_URL}/api/v1/rooms/?property_id=${encodeURIComponent(activePropertyId)}`)
-        const nextRooms = getResponseItems(data, ['rooms', 'items', 'results'], 'room inventory')
+        const nextRooms = Array.isArray(data) ? data : data.rooms || data.items || data.data || []
 
         if (!isMounted) return
-        setRooms(nextRooms.map((room: any) => {
-          const roomId = room.id ?? room._id
-          if (!roomId) {
-            throw new Error('The server returned a room without an ID.')
-          }
-
-          return {
-            id: String(roomId),
-            title: room.title || room.name || 'Untitled Room',
-            description: room.description || 'No description available.',
-            price: Number(room.price ?? room.price_per_night ?? 0),
-            currency: room.currency || '₦',
-            inventory: Number(room.inventory ?? room.total_units ?? room.room_count ?? 1),
-            capacity: Number(room.capacity ?? 2),
-            amenities: Array.isArray(room.amenities) ? room.amenities : [],
-            images: normalizeImageUrls(room.images, room.image_url, room.cover_image, room.photos, room.media),
-            status: room.status === 'maintenance' || room.is_available === false ? 'maintenance' : 'available',
-            propertyId: String(room.property_id ?? activePropertyId),
-          }
-        }))
+        setRooms(nextRooms.map((room: any, index: number) => ({
+          id: String(room.id ?? room._id ?? `room-${index}`),
+          title: room.title || room.name || 'Untitled Room',
+          description: room.description || 'No description available.',
+          price: Number(room.price ?? room.price_per_night ?? 0),
+          currency: room.currency || '₦',
+          inventory: Number(room.inventory ?? room.total_units ?? 1),
+          capacity: Number(room.capacity ?? 2),
+          amenities: Array.isArray(room.amenities) ? room.amenities : [],
+          images: Array.isArray(room.images) ? room.images.filter(Boolean) : [],
+          status: room.is_available === false ? 'maintenance' : 'available',
+          propertyId: String(room.property_id ?? activePropertyId),
+        })))
       } catch (error: any) {
         if (!isMounted) return
         setRoomsError(error.message || 'Could not load rooms for this property.')
@@ -233,40 +207,20 @@ export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsP
       {/* Grid Content Layout Headers */}
       {activeProperty && (
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 pb-5">
-          <div className="flex items-center gap-4">
-            <div className="grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">
-              {activeProperty.images.length > 0 ? (
-                <img
-                  key={activeProperty.id}
-                  src={activeProperty.images[0]}
-                  alt={`${activeProperty.name} property`}
-                  className="h-full w-full object-cover"
-                  onError={(event) => {
-                    event.currentTarget.style.visibility = 'hidden'
-                  }}
-                />
-              ) : (
-                <div className="flex flex-col items-center gap-1 text-slate-400">
-                  <Building2 className="h-6 w-6" />
-                  <span className="text-[10px] font-medium">No property photo</span>
-                </div>
-              )}
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-                  {activeProperty.name}
-                </h2>
-                <div className="flex items-center text-amber-400">
-                  {Array.from({ length: activeProperty.starRating }).map((_, i) => (
-                    <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
-                  ))}
-                </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+                {activeProperty.name}
+              </h2>
+              <div className="flex items-center text-amber-400">
+                {Array.from({ length: activeProperty.starRating }).map((_, i) => (
+                  <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
+                ))}
               </div>
-              <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
-                <MapPin className="h-4 w-4 text-slate-400" /> {activeProperty.address}
-              </p>
             </div>
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
+              <MapPin className="h-4 w-4 text-slate-400" /> {activeProperty.address}
+            </p>
           </div>
 
           {!readOnly && (
@@ -302,13 +256,13 @@ export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsP
         ) : activeRooms.length > 0 ? activeRooms.map((room) => (
           <article key={room.id} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm hover:-translate-y-0.5 transition-all">
             <div className="relative">
-              <RoomImageCarousel images={room.images || []} title={room.title || room.name || 'Room'} testId={room.id} />
+              <RoomImageCarousel images={room.images?.length ? room.images : ['https://images.unsplash.com/...']} title={room.title} testId={room.id} />
               <span className={`absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide backdrop-blur ${room.status === 'maintenance' ? 'text-amber-700' : 'text-emerald-700'}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${room.status === 'maintenance' ? 'bg-amber-500' : 'bg-emerald-500'}`} />
                 {room.status === 'maintenance' ? 'Unavailable' : 'Available'}
               </span>
               <span className="absolute right-3 top-3 rounded-lg bg-slate-900/80 px-2.5 py-1 text-sm font-bold text-white backdrop-blur">
-                {room.currency || '₦'}{(room.price ?? room.basePrice ?? 0).toLocaleString()}<span className="text-xs font-medium text-slate-300"> /night</span>
+                {room.currency}{room.price.toLocaleString()}<span className="text-xs font-medium text-slate-300"> /night</span>
               </span>
             </div>
             <div className="flex flex-1 flex-col p-5">

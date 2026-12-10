@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BedDouble, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '../../lib/ui'
 
 interface RoomImageCarouselProps {
@@ -27,21 +27,6 @@ export default function RoomImageCarousel({ images, title, testId }: RoomImageCa
   const goTo = (i: number) => (e: React.MouseEvent) => {
     e.stopPropagation()
     setIndex(i)
-  }
-
-  if (count === 0) {
-    return (
-      <div
-        className="grid aspect-[4/3] w-full place-items-center bg-slate-100 text-slate-400"
-        data-testid={`${testId}-carousel`}
-        aria-label={`No photos uploaded for ${title}`}
-      >
-        <div className="flex flex-col items-center gap-2">
-          <BedDouble className="h-8 w-8" />
-          <span className="text-xs font-medium">No room photos</span>
-        </div>
-      </div>
-    )
   }
 
   return (

@@ -65,51 +65,11 @@ export function clearAuthTokens(): void {
   }
 }
 
-const DEFAULT_API_URL = 'https://backend.spaceaeon.online'
-const configuredApiUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL
-
 // Production requests use the Vercel same-origin rewrite; development calls the backend directly.
 export const API_BASE_URL = (import.meta.env.PROD
   ? ''
-  : configuredApiUrl || DEFAULT_API_URL
+  : import.meta.env.VITE_API_BASE_URL || 'https://backend.spaceaeon.online'
 ).replace(/\/+$/, '')
-const API_ASSET_BASE_URL = (configuredApiUrl || DEFAULT_API_URL).replace(/\/+$/, '')
-
-export function normalizeImageUrls(...sources: unknown[]): string[] {
-  const imageUrls = new Set<string>()
-  const urlKeys = ['url', 'image_url', 'imageUrl', 'src', 'path', 'file_url', 'fileUrl']
-  const collectionKeys = ['images', 'photos', 'media', 'files', 'data']
-
-  const addImage = (value: unknown, depth = 0): void => {
-    if (depth > 4 || value == null) return
-
-    if (typeof value === 'string') {
-      const path = value.trim()
-      if (!path) return
-
-      try {
-        imageUrls.add(new URL(path, `${API_ASSET_BASE_URL}/`).toString())
-      } catch {
-        return
-      }
-      return
-    }
-
-    if (Array.isArray(value)) {
-      value.forEach((item) => addImage(item, depth + 1))
-      return
-    }
-
-    if (typeof value !== 'object') return
-
-    const record = value as Record<string, unknown>
-    urlKeys.forEach((key) => addImage(record[key], depth + 1))
-    collectionKeys.forEach((key) => addImage(record[key], depth + 1))
-  }
-
-  sources.forEach((source) => addImage(source))
-  return [...imageUrls]
-}
 
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number) {
@@ -152,7 +112,7 @@ async function refreshAccessToken(refreshToken: string): Promise<string> {
     }
 
     if (!response.ok) {
-      throw new ApiError('Could not renew your session. Please try signing in again.', response.status)
+      throw new ApiError(`Token refresh failed with status ${response.status}.`, response.status)
     }
 
     let data: unknown
@@ -216,14 +176,10 @@ async function parseApiResponse(response: Response) {
       throw new ApiError(detail || body.message || 'Validation failed.', response.status)
     }
 
-    const message = body.detail || body.message || (
-      response.status >= 500
-        ? 'The server could not complete your request. Please try again.'
-        : response.status === 404
-          ? 'The requested item could not be found.'
-          : 'The request could not be completed. Please try again.'
+    throw new ApiError(
+      body.detail || body.message || `Request failed with status ${response.status}`,
+      response.status,
     )
-    throw new ApiError(message, response.status)
   }
 
   const contentType = response.headers.get('content-type') || ''
