@@ -3,9 +3,14 @@
 	"private": true,
 	"version": "0.0.0",
 	"scripts": {
-		"dev": "npm --prefix ./SPACE_FRONTEND_DEV/frontend run dev",
-		"build": "npm --prefix ./SPACE_FRONTEND_DEV/frontend run build",
-		"preview": "npm --prefix ./SPACE_FRONTEND_DEV/frontend run preview",
-		"typecheck": "npm --prefix ./SPACE_FRONTEND_DEV/frontend run typecheck"
+		"dev": "npm --prefix ./frontend run dev",
+		"build": "npm --prefix ./frontend run build",
+		"preview": "npm --prefix ./frontend run preview",
+		"typecheck": "npm --prefix ./frontend run typecheck"
+	},
+	"dependencies": {
+		"@capacitor/android": "^9.2.1",
+		"@capacitor/cli": "^9.2.1",
+		"@capacitor/core": "^9.2.1"
 	}
 }
