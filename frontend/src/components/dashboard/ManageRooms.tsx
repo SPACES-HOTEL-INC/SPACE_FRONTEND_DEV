@@ -5,6 +5,7 @@ import RoomFormPanel from './RoomFormPanel'
 import RoomImageCarousel from './RoomImageCarousel'
 import FacilitiesModal from './FacilitiesModal'
 import PropertyFormModal from './PropertyFormModal'
+import RoomInventoryModal from './RoomInventoryModal'
 import CustomSelect from '../ui/CustomSelect'
 import { fetchWithAuth, getRoomsByProperty, normalizeImageUrls } from '../../lib/api'
 
@@ -57,6 +58,7 @@ export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsP
   const [roomsError, setRoomsError] = useState<string | null>(null)
   const [panelOpen, setPanelOpen] = useState(false)
   const [facilitiesRoom, setFacilitiesRoom] = useState<RoomType | null>(null)
+  const [inventoryRoom, setInventoryRoom] = useState<RoomType | null>(null)
 
   const activeProperty = properties.find((p) => p.id === activePropertyId) || properties[0]
   const activeRooms = rooms.filter((r) => r.propertyId === activePropertyId)
@@ -338,8 +340,17 @@ export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsP
             <div className="flex flex-1 flex-col p-5">
               <h3 className="truncate text-base font-bold text-slate-900">{room.title}</h3>
               <p className="mt-1 line-clamp-2 text-sm text-slate-400">{room.description}</p>
-              <div className="mt-4 flex items-center gap-4 text-sm text-slate-500">
-                <span className="inline-flex items-center gap-1.5"><Layers className="h-4 w-4" /> {room.inventory} units</span>
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-700">
+                  <Layers className="h-4 w-4" /> {room.inventory ?? 0} units
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setInventoryRoom(room)}
+                  className="inline-flex min-h-9 items-center rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 transition hover:border-teal-300 hover:bg-teal-100"
+                >
+                  Manage Inventory
+                </button>
                 <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4" /> Up to {room.capacity}</span>
               </div>
               {room.amenities.length > 0 && (
@@ -374,6 +385,7 @@ export default function ManageRooms({ onNotify, readOnly = false }: ManageRoomsP
         </>
       )}
       <FacilitiesModal room={facilitiesRoom} onClose={() => setFacilitiesRoom(null)} />
+      <RoomInventoryModal room={inventoryRoom} onClose={() => setInventoryRoom(null)} />
     </section>
   )
 }

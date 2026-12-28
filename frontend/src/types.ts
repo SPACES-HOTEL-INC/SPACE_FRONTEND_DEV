@@ -74,6 +74,9 @@ export interface RoomType {
 // Booking record structure
 export interface Booking {
   id: string
+  guestId?: string
+  roomId?: string
+  propertyId?: string
   reference?: string
   branchId?: string
   guestName?: string
@@ -98,6 +101,11 @@ export interface Booking {
   nights?: number
   amount?: number
   specialRequest?: string
+  guestCount?: number
+  checkOutDateRaw?: string
+  totalPrice?: number
+  apiStatus?: string
+  updatedAt?: string
 }
 
 // KPI Statistics

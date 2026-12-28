@@ -12,5 +12,9 @@
 		"@capacitor/android": "^9.2.1",
 		"@capacitor/cli": "^9.2.1",
 		"@capacitor/core": "^9.2.1"
+	},
+	"devDependencies": {
+		"@capacitor/assets": "^4.0.0",
+		"sharp": "^0.35.6"
 	}
 }

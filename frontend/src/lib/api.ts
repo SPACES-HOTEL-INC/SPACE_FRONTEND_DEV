@@ -311,6 +311,49 @@ export async function getRoomsByProperty(propertyId: string): Promise<unknown> {
   )
 }
 
+export interface RoomUnavailability {
+  id: string
+  room_id: string
+  created_by: string
+  check_in_date: string
+  check_out_date: string
+  quantity: number
+  status: string
+  created_at: string
+}
+
+export interface CreateRoomUnavailabilityPayload {
+  check_in_date: string
+  check_out_date: string
+  quantity: number
+}
+
+export async function fetchRoomUnavailability(roomId: string): Promise<RoomUnavailability[]> {
+  const data: unknown = await fetchWithAuth(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}/unavailability`,
+  )
+  if (Array.isArray(data)) return data as RoomUnavailability[]
+  throw new Error('The server returned an unexpected room block list.')
+}
+
+export async function createRoomUnavailability(
+  roomId: string,
+  payload: CreateRoomUnavailabilityPayload,
+): Promise<RoomUnavailability> {
+  return fetchWithAuth(`/api/v1/rooms/${encodeURIComponent(roomId)}/unavailability`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function deleteRoomUnavailability(roomId: string, blockId: string): Promise<void> {
+  await fetchWithAuth(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}/unavailability/${encodeURIComponent(blockId)}`,
+    { method: 'DELETE' },
+  )
+}
+
 export async function createProperty(formData: FormData): Promise<unknown> {
   return fetchWithAuth('/api/v1/properties/', {
     method: 'POST',
@@ -497,10 +540,25 @@ export async function fetchHostProperties(): Promise<HostProperty[]> {
 }
 
 export interface CheckInBookingResponse {
-  checked_in_at?: string | null
-  booking?: {
-    checked_in_at?: string | null
-  }
+  id: string
+  room_id: string
+  property_id: string
+  guest_id: string
+  guest_name: string
+  guest_email: string
+  property_name: string
+  room_title: string
+  check_in_date: string
+  check_out_date: string
+  num_guests: number
+  num_nights: number
+  total_price: number
+  special_requests: string
+  status: string
+  payment_status: string
+  checked_in_at: string | null
+  created_at: string
+  updated_at: string
 }
 
 export async function checkInBooking(

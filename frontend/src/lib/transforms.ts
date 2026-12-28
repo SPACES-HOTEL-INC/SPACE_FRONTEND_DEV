@@ -40,7 +40,11 @@ export function mapHostBookingToBooking(h: HostBooking): Booking {
 
   return {
     id: h.id,
+    guestId: h.guest_id,
+    roomId: h.room_id,
+    propertyId: h.property_id,
     guest: h.guest_name || '',
+    guestName: h.guest_name || '',
     guestEmail: h.guest_email || '',
     propertyName: h.property_name || '',
     spcCode: h.spc_code || '',
@@ -48,13 +52,21 @@ export function mapHostBookingToBooking(h: HostBooking): Booking {
     paymentStatus: h.payment_status,
     initials: toInitials(h.guest_name),
     roomType: h.room_title || '',
+    roomTypeName: h.room_title || '',
     checkIn: formatDate(h.check_in_date),
     checkOut: formatDate(h.check_out_date),
+    checkInDate: h.check_in_date,
+    checkOutDateRaw: h.check_out_date,
     checkOutDate: h.check_out_date,
     nights: h.num_nights || 0,
+    guestCount: h.num_guests,
     partySize: h.num_guests,
     amount: h.total_price || 0,
+    totalPrice: h.total_price,
+    apiStatus: h.status,
     status,
     specialRequest: h.special_requests || '',
+    createdAt: h.created_at,
+    updatedAt: h.updated_at,
   }
 }
