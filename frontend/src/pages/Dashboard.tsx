@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { CheckCircle2 } from 'lucide-react'
+import { CheckCircle2, Loader2 } from 'lucide-react'
 import Sidebar from '../components/dashboard/Sidebar'
 import MiniHeader from '../components/dashboard/MiniHeader'
 import OverviewView, { type OverviewShortcut } from '../components/dashboard/OverviewView'
@@ -92,12 +92,12 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
   const staffRequestVersion = useRef(0)
   const hasLoadedStaffAccounts = useRef(false)
 
-  const isReceptionist = userProfile
+  const hasProfileRole = Boolean(userProfile?.role || userProfile?.roles?.length)
+  const isReceptionist = hasProfileRole
     ? isReceptionistProfile(userProfile)
     : isReceptionistProfile(session.user) || isReceptionistRole(session.role)
-  const displayedNav = !userProfileLoaded
-    ? 'bookings'
-    : isReceptionist && activeNav !== 'bookings' && activeNav !== 'rooms'
+  const displayedNav =
+    isReceptionist && activeNav !== 'bookings' && activeNav !== 'rooms'
       ? 'bookings'
       : activeNav
 
@@ -226,12 +226,28 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
 
   const updatedSession: Session = {
     ...session,
-    role: !userProfileLoaded || isReceptionist ? 'RECEPTIONIST' : session.role,
+    role: isReceptionist
+      ? 'RECEPTIONIST'
+      : userProfileLoaded
+        ? userProfile?.role || 'HOTEL_OWNER'
+        : session.role,
     hotelName: branches[0]?.name || userProfile?.full_name || session?.hotelName || 'My Account',
     merchantId: userProfile?.id
       ? `MER-${userProfile.id.slice(0, 4).toUpperCase()}`
       : session?.merchantId || 'MER-HOST',
     user: userProfile || session?.user,
+  }
+
+  if (!userProfileLoaded) {
+    return (
+      <div
+        className="flex h-full w-full items-center justify-center bg-canvas"
+        role="status"
+        aria-label="Loading your account"
+      >
+        <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
+      </div>
+    )
   }
 
   const handleCreateStaff = async (staffData: {
@@ -263,7 +279,7 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-canvas">
+    <div className="flex h-full w-full max-w-full overflow-x-hidden overflow-y-hidden bg-canvas">
       <Sidebar
         active={displayedNav}
         onSelect={handleNavSelect}
@@ -282,7 +298,7 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
           onOpenMenu={() => setMenuOpen(true)}
         />
 
-        <main className="mx-auto h-full w-full flex-1 overflow-y-auto overscroll-contain px-4 py-6 pb-28 sm:px-6 lg:px-8 lg:py-8 lg:pb-16">
+        <main className="mx-auto min-h-0 w-full min-w-0 max-w-full flex-1 overflow-y-auto overscroll-contain px-4 py-6 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-8 lg:pb-[calc(4rem+env(safe-area-inset-bottom))]">
           {displayedNav === 'overview' && (
             <OverviewView
               onSessionInvalid={onSignOut}

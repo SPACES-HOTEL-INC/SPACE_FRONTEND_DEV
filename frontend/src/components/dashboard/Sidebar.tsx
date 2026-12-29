@@ -21,13 +21,21 @@ function SidebarContent({
   onSignOut,
   session,
   onOpenStaffModal,
-}: Pick<SidebarProps, 'active' | 'onSelect' | 'onSignOut' | 'session' | 'branches' | 'onOpenStaffModal'>) {
+  isMobileDrawer = false,
+}: Pick<SidebarProps, 'active' | 'onSelect' | 'onSignOut' | 'session' | 'branches' | 'onOpenStaffModal'> & {
+  isMobileDrawer?: boolean
+}) {
   const isCEO = session?.role !== 'RECEPTIONIST'
   const isReceptionist = !isCEO
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center px-6">
+      <div
+        className={cn(
+          'flex h-16 items-center px-6',
+          isMobileDrawer && 'h-auto min-h-16 pt-[env(safe-area-inset-top)]',
+        )}
+      >
         <Brand />
       </div>
 
@@ -69,7 +77,7 @@ function SidebarContent({
 
       </nav>
 
-      <div className="space-y-1 border-t border-line px-3 py-4">
+      <div className="space-y-1 border-t border-line px-3 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         {isCEO && (
           <button
             onClick={() => onSelect('settings')}
@@ -171,14 +179,14 @@ export default function Sidebar({
         />
         <div
           className={cn(
-            'absolute inset-y-0 left-0 w-[280px] max-w-[82%] bg-white shadow-card-lg transition-transform duration-300',
+            'absolute inset-y-0 left-0 w-[280px] max-w-[82%] overflow-y-auto bg-white shadow-card-lg transition-transform duration-300',
             mobileOpen ? 'translate-x-0' : '-translate-x-full',
           )}
           data-testid="mobile-sidebar"
         >
           <button
             onClick={onClose}
-            className="absolute right-3 top-4 rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-ink"
+            className="absolute right-3 top-[calc(env(safe-area-inset-top)+1rem)] rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-ink"
             aria-label="Close menu"
             data-testid="close-sidebar-button"
           >
@@ -191,6 +199,7 @@ export default function Sidebar({
             session={session}
             branches={branches}
             onOpenStaffModal={onOpenStaffModal}
+            isMobileDrawer
           />
         </div>
       </div>

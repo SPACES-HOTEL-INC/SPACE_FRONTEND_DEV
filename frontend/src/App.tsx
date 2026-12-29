@@ -91,7 +91,7 @@ function App() {
   }
 
   return (
-    <div className="h-screen h-[100dvh] w-screen overflow-hidden bg-canvas font-sans text-ink antialiased">
+    <div className="h-screen h-[100dvh] w-full max-w-full overflow-x-hidden overflow-y-hidden bg-canvas font-sans text-ink antialiased">
       {page === 'login' && (
         <Login
           onAuthenticated={handleAuthenticated}

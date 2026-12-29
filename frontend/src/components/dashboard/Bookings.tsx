@@ -270,9 +270,9 @@ export default function Bookings({ onNotify, activeOnly = false, onClearActiveFi
         </p>
       </div>
 
-      <div className="rounded-2xl border border-line bg-white shadow-card">
+      <div className="min-w-0 max-w-full rounded-2xl border border-line bg-white shadow-card">
         {/* Search & filter bar */}
-        <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
           {activeOnly && (
             <button
               type="button"
@@ -322,7 +322,7 @@ export default function Bookings({ onNotify, activeOnly = false, onClearActiveFi
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="max-w-full overflow-x-auto">
         <table className="w-full min-w-[900px] table-fixed divide-y divide-line">
           <colgroup>
             <col className="w-[24%]" />

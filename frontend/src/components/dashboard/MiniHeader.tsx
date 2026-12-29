@@ -33,7 +33,7 @@ export default function MiniHeader({ session, branches, onOpenMenu }: MiniHeader
       .toUpperCase() || 'MP'
 
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-white/80 backdrop-blur-lg">
+    <header className="sticky top-0 z-20 border-b border-line bg-white/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
         <button
           onClick={onOpenMenu}
@@ -48,7 +48,7 @@ export default function MiniHeader({ session, branches, onOpenMenu }: MiniHeader
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
             <h1
-              className="truncate text-base font-extrabold tracking-tight text-ink sm:text-lg"
+              className="min-w-0 truncate text-base font-extrabold tracking-tight text-ink sm:text-lg"
               data-testid="header-hotel-name"
             >
               {activeHotelName}

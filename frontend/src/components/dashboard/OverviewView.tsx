@@ -161,7 +161,7 @@ export default function Overview({ onSessionInvalid, onShortcut }: Props) {
             type="button"
             onClick={() => onShortcut(shortcut)}
             aria-label={`View ${label}`}
-            className="group cursor-pointer rounded-xl border border-line bg-white p-6 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+            className="group cursor-pointer rounded-xl border border-line bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 sm:p-6"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
