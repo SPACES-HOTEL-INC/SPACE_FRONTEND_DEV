@@ -7,6 +7,7 @@ import ResetPassword from './pages/ResetPassword'
 import Dashboard from './pages/Dashboard'
 import type { Session } from './types'
 import { clearAuthTokens, SESSION_EXPIRED_EVENT } from './lib/api'
+import { clearDashboardCache } from './lib/dashboardCache'
 
 // Extended page type to include 'otp'
 type Page = 'login' | 'signup' | 'otp' | 'forgot-password' | 'reset-password' | 'dashboard'
@@ -43,6 +44,7 @@ function App() {
       for (const storage of [window.localStorage, window.sessionStorage]) {
         storage.removeItem(SESSION_STORAGE_KEY)
       }
+      clearDashboardCache(session)
       setSession(null)
       setPage('login')
       setSessionExpiredNotice(message || '')
@@ -50,7 +52,7 @@ function App() {
 
     window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
-  }, [])
+  }, [session])
 
   useEffect(() => {
     if (!sessionExpiredNotice) return
@@ -75,6 +77,7 @@ function App() {
     for (const storage of [window.localStorage, window.sessionStorage]) {
       storage.removeItem(SESSION_STORAGE_KEY)
     }
+    clearDashboardCache(session)
     clearAuthTokens()
     setSession(null)
     setPage('login')

@@ -12,8 +12,62 @@ interface OverviewData {
 }
 
 interface Props {
+  cacheKey: string | null
   onSessionInvalid: () => void
   onShortcut: (shortcut: OverviewShortcut) => void
+}
+
+const EMPTY_OVERVIEW_DATA: OverviewData = {
+  totalPaidRevenue: 0,
+  availableBalance: 0,
+  pendingBalance: 0,
+  totalProperties: 0,
+  activeBookings: 0,
+  hasCheckedInBookings: false,
+}
+
+function isOverviewData(value: unknown): value is OverviewData {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+
+  const data = value as Record<string, unknown>
+  return (
+    typeof data.totalPaidRevenue === 'number' &&
+    Number.isFinite(data.totalPaidRevenue) &&
+    typeof data.availableBalance === 'number' &&
+    Number.isFinite(data.availableBalance) &&
+    typeof data.pendingBalance === 'number' &&
+    Number.isFinite(data.pendingBalance) &&
+    typeof data.totalProperties === 'number' &&
+    Number.isFinite(data.totalProperties) &&
+    typeof data.activeBookings === 'number' &&
+    Number.isFinite(data.activeBookings) &&
+    typeof data.hasCheckedInBookings === 'boolean'
+  )
+}
+
+function readCachedOverview(cacheKey: string | null): OverviewData | null {
+  if (!cacheKey) return null
+
+  try {
+    const cached: unknown = JSON.parse(window.localStorage.getItem(cacheKey) || 'null')
+    if (!cached || typeof cached !== 'object' || Array.isArray(cached)) return null
+
+    const snapshot = cached as { version?: unknown; data?: unknown }
+    return snapshot.version === 1 && isOverviewData(snapshot.data) ? snapshot.data : null
+  } catch (error) {
+    console.error('Unable to read cached overview data:', error)
+    return null
+  }
+}
+
+function cacheOverview(cacheKey: string | null, data: OverviewData) {
+  if (!cacheKey) return
+
+  try {
+    window.localStorage.setItem(cacheKey, JSON.stringify({ version: 1, data }))
+  } catch (error) {
+    console.error('Unable to cache overview data:', error)
+  }
 }
 
 export type OverviewShortcut =
@@ -39,16 +93,10 @@ function formatNaira(amount: number) {
   }).format(amount)
 }
 
-export default function Overview({ onSessionInvalid, onShortcut }: Props) {
-  const [data, setData] = useState<OverviewData>({
-    totalPaidRevenue: 0,
-    availableBalance: 0,
-    pendingBalance: 0,
-    totalProperties: 0,
-    activeBookings: 0,
-    hasCheckedInBookings: false,
-  })
-  const [loading, setLoading] = useState(true)
+export default function Overview({ cacheKey, onSessionInvalid, onShortcut }: Props) {
+  const [cachedData] = useState(() => readCachedOverview(cacheKey))
+  const [data, setData] = useState<OverviewData>(cachedData || EMPTY_OVERVIEW_DATA)
+  const [loading, setLoading] = useState(!cachedData)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   useEffect(() => {
@@ -70,26 +118,28 @@ export default function Overview({ onSessionInvalid, onShortcut }: Props) {
           booking.status.toLowerCase().replace(/-/g, '_'),
         )
 
+        const nextData: OverviewData = {
+          totalPaidRevenue: paidBookings.reduce(
+            (total, booking) => total + sumBalance(booking.total_price),
+            0,
+          ),
+          availableBalance: properties.reduce(
+            (total, property) => total + sumBalance(property.balance),
+            0,
+          ),
+          pendingBalance: properties.reduce(
+            (total, property) => total + sumBalance(property.pending_balance),
+            0,
+          ),
+          totalProperties: properties.length,
+          activeBookings: normalizedBookingStatuses.filter((status) =>
+            ACTIVE_BOOKING_STATUSES.has(status),
+          ).length,
+          hasCheckedInBookings: normalizedBookingStatuses.includes('checked_in'),
+        }
         if (isMounted) {
-          setData({
-            totalPaidRevenue: paidBookings.reduce(
-              (total, booking) => total + sumBalance(booking.total_price),
-              0,
-            ),
-            availableBalance: properties.reduce(
-              (total, property) => total + sumBalance(property.balance),
-              0,
-            ),
-            pendingBalance: properties.reduce(
-              (total, property) => total + sumBalance(property.pending_balance),
-              0,
-            ),
-            totalProperties: properties.length,
-            activeBookings: normalizedBookingStatuses.filter((status) =>
-              ACTIVE_BOOKING_STATUSES.has(status),
-            ).length,
-            hasCheckedInBookings: normalizedBookingStatuses.includes('checked_in'),
-          })
+          setData(nextData)
+          cacheOverview(cacheKey, nextData)
         }
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
@@ -109,7 +159,7 @@ export default function Overview({ onSessionInvalid, onShortcut }: Props) {
       if (document.visibilityState === 'visible') void fetchOverviewData(false)
     }
 
-    void fetchOverviewData(true)
+    void fetchOverviewData(!cachedData)
     const intervalId = window.setInterval(() => void fetchOverviewData(false), 30_000)
     window.addEventListener('focus', refreshOnFocus)
     document.addEventListener('visibilitychange', refreshOnFocus)
@@ -119,7 +169,7 @@ export default function Overview({ onSessionInvalid, onShortcut }: Props) {
       window.removeEventListener('focus', refreshOnFocus)
       document.removeEventListener('visibilitychange', refreshOnFocus)
     }
-  }, [onSessionInvalid])
+  }, [cacheKey, cachedData, onSessionInvalid])
 
   const metrics: {
     label: string

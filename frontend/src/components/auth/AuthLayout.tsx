@@ -17,7 +17,7 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
 
       <div className="flex min-h-full w-full flex-col justify-between">
         {/* Compact logo shown only on mobile */}
-        <div className="px-5 pt-6 shrink-0 sm:px-8 lg:hidden">
+        <div className="shrink-0 px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] sm:px-8 lg:hidden">
           <Brand />
         </div>
 

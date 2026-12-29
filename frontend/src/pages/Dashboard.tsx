@@ -13,6 +13,7 @@ import StaffModal from '../components/dashboard/StaffModal'
 import type { Session, Branch, StaffAccount } from '../types'
 import { createReceptionist, fetchReceptionists, fetchWithAuth } from '../lib/api'
 import type { ReceptionistAccount } from '../lib/api'
+import { getOverviewCacheKey, getProfileCacheKey } from '../lib/dashboardCache'
 
 interface DashboardProps {
   session: Session
@@ -38,6 +39,50 @@ interface UserProfile {
   email?: string
   role?: string
   roles?: string[]
+}
+
+function readCachedUserProfile(session: Session): UserProfile | null {
+  const cacheKey = getProfileCacheKey(session)
+  if (!cacheKey) return null
+
+  try {
+    const cached: unknown = JSON.parse(window.localStorage.getItem(cacheKey) || 'null')
+    if (!cached || typeof cached !== 'object' || Array.isArray(cached)) return null
+
+    const profile = (cached as { version?: unknown; profile?: unknown }).profile
+    if ((cached as { version?: unknown }).version !== 1 || !profile || typeof profile !== 'object' || Array.isArray(profile)) {
+      return null
+    }
+
+    const value = profile as Record<string, unknown>
+    const roles = Array.isArray(value.roles) && value.roles.every((role) => typeof role === 'string')
+      ? value.roles as string[]
+      : undefined
+    const role = typeof value.role === 'string' ? value.role : undefined
+    if (!role && !roles?.length) return null
+
+    return {
+      id: typeof value.id === 'string' ? value.id : undefined,
+      full_name: typeof value.full_name === 'string' ? value.full_name : undefined,
+      email: typeof value.email === 'string' ? value.email : undefined,
+      role,
+      roles,
+    }
+  } catch (error) {
+    console.error('Unable to read cached user profile:', error)
+    return null
+  }
+}
+
+function cacheUserProfile(session: Session, profile: UserProfile) {
+  const cacheKey = getProfileCacheKey(session)
+  if (!cacheKey || (!profile.role && !profile.roles?.length)) return
+
+  try {
+    window.localStorage.setItem(cacheKey, JSON.stringify({ version: 1, profile }))
+  } catch (error) {
+    console.error('Unable to cache user profile:', error)
+  }
 }
 
 function isReceptionistRole(role?: string) {
@@ -84,13 +129,15 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
   const [toast, setToast] = useState<Toast | null>(null)
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false)
   const [branches, setBranches] = useState<Branch[]>([])
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null)
-  const [userProfileLoaded, setUserProfileLoaded] = useState(false)
+  const [cachedUserProfile] = useState(() => readCachedUserProfile(session))
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(cachedUserProfile)
+  const [userProfileLoaded, setUserProfileLoaded] = useState(Boolean(cachedUserProfile))
   const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>([])
   const [isLoadingStaff, setIsLoadingStaff] = useState(true)
   const [staffLoadError, setStaffLoadError] = useState<string | null>(null)
   const staffRequestVersion = useRef(0)
   const hasLoadedStaffAccounts = useRef(false)
+  const overviewCacheKey = getOverviewCacheKey(session)
 
   const hasProfileRole = Boolean(userProfile?.role || userProfile?.roles?.length)
   const isReceptionist = hasProfileRole
@@ -180,13 +227,10 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
 
   useEffect(() => {
     async function loadDashboardData() {
-      setUserProfileLoaded(false)
-      setUserProfile(null)
-
-      // Fetch User Profile
       try {
         const userData = await fetchWithAuth('/api/v1/users/me') as UserProfile
         setUserProfile(userData)
+        cacheUserProfile(session, userData)
       } catch (err) {
         console.error('❌ User profile request error:', err)
       } finally {
@@ -301,6 +345,8 @@ export default function Dashboard({ session, onSignOut }: DashboardProps) {
         <main className="mx-auto min-h-0 w-full min-w-0 max-w-full flex-1 overflow-y-auto overscroll-contain px-4 py-6 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-8 lg:pb-[calc(4rem+env(safe-area-inset-bottom))]">
           {displayedNav === 'overview' && (
             <OverviewView
+              key={overviewCacheKey || 'overview'}
+              cacheKey={overviewCacheKey}
               onSessionInvalid={onSignOut}
               onShortcut={handleOverviewShortcut}
             />
