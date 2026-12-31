@@ -1,46 +1,126 @@
-import type { LucideIcon } from 'lucide-react'
+export type Page = 'login' | 'signup' | 'forgot-password' | 'reset-password' | 'dashboard'
 
-// The three screen-level views the App router switches between.
-export type Page = 'login' | 'signup' | 'dashboard'
+// Role definition for access control
+export type UserRole = 'CEO' | 'RECEPTIONIST'
 
-// The authenticated hotel/merchant context created on (mock) login/signup and
-// handed down to the Dashboard.
-export interface Session {
-  hotelName: string
-  merchantId: string
-  email: string
-}
+// Available property categories
+export type PropertyTypeCategory = 'Hotel' | 'Shortlet' | 'Apartment' | 'Resort' | 'Villa' | 'hotel' | 'villa' | 'shortlet' | 'apartment' | string
 
-// All fields collected across the 3-step registration wizard. Held centrally so
-// values persist while the user moves Back/Next between steps.
-export interface RegistrationData {
-  // Step 1 — Admin Account
-  firstName: string
-  lastName: string
-  mobile: string
-  password: string
-  // Step 2 — Hotel Profile
-  hotelName: string
-  propertyType: string
-  starRating: string
+export type BookingStatus = 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled' | 'Pending' | 'Confirmed' | 'Checked-In' | 'Completed' | 'Cancelled'
+export type PayoutStatus = 'Processing' | 'Completed' | 'Failed' | 'Pending'
+
+// Property Branch structure for multi-location businesses
+export interface Branch {
+  id: string
+  name: string
+  propertyType: PropertyTypeCategory
   address: string
-  // Step 3 — Verification & KYC
-  taxId: string
-  documentName: string
+  city: string
+  createdAt?: string
 }
 
+// Staff / Receptionist profile created by CEO
+export interface StaffAccount {
+  id: string
+  name: string
+  email: string
+  role: UserRole
+  hotelId: string
+  phoneNumber: string
+  createdAt: string
+  isActive?: boolean
+}
+
+// Session state structure
+export interface Session {
+  userId?: string
+  token?: string
+  role?: UserRole | string
+  hotelName?: string
+  merchantId?: string
+  email?: string
+  assignedBranchId?: string // Defined if role is RECEPTIONIST
+  availableBranches?: Branch[] // List of branches managed by CEO
+  user?: {
+    id?: string
+    email?: string
+    full_name?: string
+    role?: string
+    roles?: string[]
+    [key: string]: any
+  }
+}
+
+// Room / Property item structure
+export interface RoomType {
+  id: string
+  branchId?: string
+  propertyId?: string
+  propertyType?: PropertyTypeCategory 
+  name?: string 
+  title?: string
+  basePrice?: number
+  price?: number
+  capacity?: number | string
+  totalUnits?: number
+  inventory?: number
+  amenities: string[]
+  images?: string[]
+  currency?: string
+  description?: string
+  status?: 'available' | 'maintenance' | 'booked' | 'active'
+}
+
+// Booking record structure
+export interface Booking {
+  id: string
+  guestId?: string
+  roomId?: string
+  propertyId?: string
+  reference?: string
+  branchId?: string
+  guestName?: string
+  guestEmail?: string
+  propertyName?: string
+  spcCode?: string
+  checkedInAt?: string | null
+  paymentStatus?: string
+  roomTypeName?: string
+  checkInDate?: string
+  checkOutDate?: string
+  status: BookingStatus
+  totalAmount?: number
+  partySize?: number
+  createdAt?: string
+  // Fields used by mock data and UI views
+  guest?: string
+  initials?: string
+  roomType?: string
+  checkIn?: string
+  checkOut?: string
+  nights?: number
+  amount?: number
+  specialRequest?: string
+  guestCount?: number
+  checkOutDateRaw?: string
+  totalPrice?: number
+  apiStatus?: string
+  updatedAt?: string
+}
+
+// KPI Statistics
 export interface KpiStat {
   id: string
   label: string
-  value: string
-  delta: string
-  trend: 'up' | 'down'
-  icon: LucideIcon
-  tone: 'default' | 'success'
+  value: string | number
+  delta?: string
+  change?: string
+  trend?: 'up' | 'down'
+  icon?: any
+  tone?: 'default' | 'success' | 'warning' | 'danger'
 }
 
-export type CheckInStatus = 'pending' | 'checked-in'
-
+// Check-In item structure
 export interface CheckIn {
   id: string
   guest: string
@@ -50,63 +130,31 @@ export interface CheckIn {
   arrival: string
   nights: number
   guests: number
-  status: CheckInStatus
+  status: string
 }
 
+// Navigation Item
 export interface NavItem {
   id: string
   label: string
-  icon: LucideIcon
+  icon?: any
 }
 
-// ── Manage Rooms ───────────────────────────────────────────────────────────
-// A single facility/amenity option.
+// Amenity Category structures
 export interface AmenityItem {
   id: string
   label: string
-  icon: LucideIcon
+  icon: any
 }
 
-// A logical grouping of amenity options (Bathroom, Media & Tech, …).
 export interface AmenityCategory {
   id: string
   label: string
-  icon: LucideIcon
+  icon: any
   items: AmenityItem[]
 }
 
-export interface RoomType {
-  id: string
-  title: string
-  description: string
-  price: number
-  currency: string // symbol, e.g. "$" or "₦"
-  inventory: number
-  capacity: string // '1' | '2' | '3' | '4+'
-  amenities: string[] // amenity item ids
-  images: string[]
-  status: 'active' | 'draft'
-}
-
-// ── Bookings ───────────────────────────────────────────────────────────────
-export type BookingStatus = 'Pending' | 'Confirmed' | 'Checked-In' | 'Completed' | 'Cancelled'
-
-export interface Booking {
-  id: string
-  guest: string
-  initials: string
-  roomType: string
-  checkIn: string
-  checkOut: string
-  nights: number
-  amount: number
-  status: BookingStatus
-  specialRequest: string
-}
-
-// ── Payouts ────────────────────────────────────────────────────────────────
-export type PayoutStatus = 'Processing' | 'Completed' | 'Failed'
-
+// Payout structures
 export interface PayoutRecord {
   id: string
   date: string
@@ -120,19 +168,30 @@ export interface PayoutFinance {
   platformFee: number
   pendingClearance: number
   withdrawnFunds: number
+  availableBalance?: number
+  pendingPayouts?: number
+  totalPaid?: number
 }
 
-// ── Bookings visual timeline ─────────────────────────────────────────────────
+// Booking Timeline structure
 export interface TimelineBlock {
   id: string
   label: string
-  start: number // 1-based day column (Mon = 1)
-  span: number // number of days the booking spans
-  tone: 'primary' | 'secondary' | 'tertiary'
+  start: number
+  span: number
+  tone: string
 }
 
 export interface TimelineRow {
   id: string
   room: string
   blocks: TimelineBlock[]
+}
+
+// Overview statistics interface
+export interface DashboardStats {
+  occupancyRate: number
+  activeRooms: number
+  dailyRevenue?: number 
+  pendingArrivalsCount: number
 }

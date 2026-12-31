@@ -8,22 +8,22 @@ interface AuthLayoutProps {
 
 /**
  * Split-screen shell reused by both Login and Register.
- * Left: dark executive brand panel (lg+). Right: scrollable, centered form area.
+ * Left: dark executive brand panel (lg+). Right: scrollable form container.
  */
 export default function AuthLayout({ children }: AuthLayoutProps) {
   return (
-    <div className="min-h-screen w-full bg-canvas lg:grid lg:grid-cols-[1.05fr_1fr]">
+    <div className="min-h-screen h-screen w-full overflow-y-auto bg-canvas lg:grid lg:grid-cols-[1.05fr_1fr]">
       <BrandPanel />
 
-      <div className="flex min-h-screen flex-col">
-        {/* Compact logo shown only on mobile, since the brand panel is hidden */}
-        <div className="px-5 pt-6 sm:px-8 lg:hidden">
+      <div className="flex min-h-full w-full flex-col justify-between">
+        {/* Compact logo shown only on mobile */}
+        <div className="shrink-0 px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] sm:px-8 lg:hidden">
           <Brand />
         </div>
 
-        <div className="flex flex-1 items-center justify-center px-5 py-8 sm:px-8 sm:py-12">
+        <main role="main" className="flex w-full flex-1 items-center justify-center px-5 py-10 sm:px-8 sm:py-12">
           {children}
-        </div>
+        </main>
       </div>
     </div>
   )

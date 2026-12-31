@@ -7,14 +7,17 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  ArrowLeft,
 } from 'lucide-react'
 import FormField from './FormField'
 import { inputClass } from '../../lib/ui'
+import { API_BASE_URL } from '../../lib/api'
 import type { RegistrationData, Session } from '../../types'
 
 interface SignUpWizardProps {
   onAuthenticated: (session: Session) => void
   onNavigateLogin: () => void
+  onNavigateOtp: (email: string) => void
 }
 
 const INITIAL_DATA: RegistrationData & { email?: string; confirmPassword?: string } = {
@@ -32,10 +35,10 @@ const INITIAL_DATA: RegistrationData & { email?: string; confirmPassword?: strin
   documentName: '',
 }
 
-/**
- * SignUpWizard — single-page business account registration with updated field ordering.
- */
-export default function SignUpWizard({ onAuthenticated, onNavigateLogin }: SignUpWizardProps) {
+export default function SignUpWizard({
+  onNavigateLogin,
+  onNavigateOtp,
+}: SignUpWizardProps) {
   const [data, setData] = useState(INITIAL_DATA)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
@@ -47,29 +50,82 @@ export default function SignUpWizard({ onAuthenticated, onNavigateLogin }: SignU
     setData((prev) => ({ ...prev, ...patch }))
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleGoBack = () => {
+    if (onNavigateLogin) {
+      onNavigateLogin()
+    } else if (window.history.length > 1) {
+      window.history.back()
+    } else {
+      window.location.href = '/'
+    }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    // Validate password match
     if (data.password !== data.confirmPassword) {
       setError('Passwords do not match. Please check and try again.')
       return
     }
 
     setSubmitting(true)
+    setError('')
 
-    // Simulated account creation -> derive session from form data.
-    setTimeout(() => {
-      onAuthenticated({
-        hotelName: data.hotelName || 'Spaces Property',
-        merchantId: 'MER-' + Math.floor(1000 + Math.random() * 8999) + '-NEW',
-        email: data.email || `${data.firstName || 'owner'}@spaceshm.com`,
+    try {
+      const payload = {
+        email: data.email?.trim(),
+        password: data.password,
+        full_name: `${data.firstName} ${data.lastName}`.trim(),
+        phone_number: data.mobile,
+        role: 'host',
+      }
+
+      const response = await fetch(`${API_BASE_URL}/api/v1/auth/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
       })
-    }, 800)
+
+      const resData = await response.json().catch(() => ({}))
+
+      if (!response.ok) {
+        if (resData.detail && Array.isArray(resData.detail)) {
+          throw new Error(resData.detail[0]?.msg || 'Validation Error')
+        }
+        throw new Error(resData.detail || resData.message || 'Registration failed.')
+      }
+
+      // Registration successful -> Navigate to OTP Verification with the user's email
+      if (onNavigateOtp && data.email) {
+        onNavigateOtp(data.email.trim())
+      } else {
+        onNavigateLogin()
+      }
+    } catch (err: any) {
+      console.error('Registration error:', err)
+      setError(err.message || 'Unable to create account. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
     <div className="w-full max-w-lg animate-rise" data-testid="signup-wizard">
+      {/* Back Navigation Button */}
+      <div className="mb-6">
+        <button
+          type="button"
+          onClick={handleGoBack}
+          className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-brand-600 transition-colors hover:bg-brand-50 hover:text-brand-700 focus:outline-none"
+          data-testid="signup-back-button"
+        >
+          <ArrowLeft className="h-4 w-4 stroke-[2.5]" />
+          <span>Back</span>
+        </button>
+      </div>
+
       <header className="mb-7">
         <h2 className="text-3xl font-extrabold tracking-tight text-ink">Create your business account</h2>
         <p className="mt-2 text-[15px] text-slate-500">
@@ -78,7 +134,7 @@ export default function SignUpWizard({ onAuthenticated, onNavigateLogin }: SignU
       </header>
 
       {error && (
-        <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-semibold text-red-600">
+        <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm font-semibold text-red-700">
           {error}
         </div>
       )}
@@ -214,7 +270,7 @@ export default function SignUpWizard({ onAuthenticated, onNavigateLogin }: SignU
                 <Loader2 className="h-5 w-5 animate-spin" /> Creating account…
               </>
             ) : (
-              <>Sign Up &amp; Access Account</>
+              <>Sign Up &amp; Verify Account</>
             )}
           </button>
         </div>

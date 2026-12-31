@@ -10,6 +10,11 @@ html,
 body,
 #root {
   height: 100%;
+  width: 100%;
+  background: #f8fafc;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
 }
 
 body {

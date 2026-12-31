@@ -9,8 +9,6 @@ interface FormFieldProps {
 }
 
 // Thin wrapper that gives every control a consistent label + optional hint.
-// The actual <input>/<select> is passed as children (using inputClass /
-// selectClass) so we keep one source of truth for control styling.
 export default function FormField({ label, htmlFor, hint, children }: FormFieldProps) {
   return (
     <div>

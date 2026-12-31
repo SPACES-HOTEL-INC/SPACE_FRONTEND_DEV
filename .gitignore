@@ -1,11 +1,16 @@
-node_modules/
-frontend/node_modules/
-dist
-.DS_Store
+
+# Local Android / Capacitor configuration
+/android/
+/capacitor.config.json
+
+# Dependencies
+/node_modules/
+/frontend/node_modules/
+
+# Generated frontend build
+/frontend/dist/
+
+# Environment variables and secrets
 .env
 .env.*
-*.env
-credentials.json
-*.pem
-*.key
-.credentials
+!.env.example
